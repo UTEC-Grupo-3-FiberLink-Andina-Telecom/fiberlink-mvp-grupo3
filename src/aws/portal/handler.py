@@ -45,6 +45,44 @@ def _cargos(ids):
     return (cuerpo.get("cargos", 0) if codigo == 200 else None), ms
 
 
+def _metricas_lambdas():
+    """Invocaciones y errores de las Lambdas en los últimos 15 minutos (CloudWatch, sin consola de AWS)."""
+    import datetime as dt
+
+    import boto3
+
+    pre = os.environ.get("PREFIJO", "")
+    nombres = ["inventario", "oss", "facturacion", "notificaciones", "portal"]
+    consultas = []
+    for i, n in enumerate(nombres):
+        for m in ("Invocations", "Errors"):
+            consultas.append({
+                "Id": f"{m.lower()}{i}",
+                "MetricStat": {"Metric": {"Namespace": "AWS/Lambda", "MetricName": m,
+                                          "Dimensions": [{"Name": "FunctionName", "Value": f"{pre}-{n}"}]},
+                               "Period": 900, "Stat": "Sum"},
+            })
+    fin = dt.datetime.now(dt.timezone.utc)
+    r = boto3.client("cloudwatch").get_metric_data(
+        MetricDataQueries=consultas, StartTime=fin - dt.timedelta(minutes=15), EndTime=fin
+    )
+    valores = {x["Id"]: int(sum(x["Values"])) for x in r["MetricDataResults"]}
+    return {n: {"invocaciones": valores.get(f"invocations{i}", 0), "errores": valores.get(f"errors{i}", 0)}
+            for i, n in enumerate(nombres)}
+
+
+def _salud():
+    codigo, azure, ms = _azure("GET", "salud")
+    datos = {"azure": azure if codigo == 200 else {"funcion": {"ok": False, "error": f"HTTP {codigo}"}},
+             "msAzure": ms}
+    datos["azure"]["funcion"] = {"ok": codigo == 200, "ms": ms}
+    try:
+        datos["lambdas"] = _metricas_lambdas()
+    except Exception as e:  # noqa: BLE001
+        datos["lambdas"] = {"error": str(e)[:120]}
+    return datos
+
+
 def _r(codigo, datos, tipo="application/json"):
     cuerpo = datos if isinstance(datos, str) else json.dumps(datos)
     return {"statusCode": codigo, "headers": {"content-type": tipo, "cache-control": "no-store"}, "body": cuerpo}
@@ -69,4 +107,9 @@ def handler(event, context):
         codigo, estado, ms = _azure("GET", f"estado/{ids}")
         cargos, ms_cargos = _cargos(ids)
         return _r(200, {"estado": estado if codigo == 200 else None, "cargos": cargos, "ms": ms, "msCargos": ms_cargos})
+    if metodo == "GET" and ruta.startswith("/api/traza/"):
+        codigo, traza, ms = _azure("GET", f"traza/{ruta.rsplit('/', 1)[-1]}")
+        return _r(200, {"traza": traza if codigo == 200 else [], "ms": ms})
+    if metodo == "GET" and ruta == "/api/salud":
+        return _r(200, _salud())
     return _r(404, {"error": "ruta no encontrada"})

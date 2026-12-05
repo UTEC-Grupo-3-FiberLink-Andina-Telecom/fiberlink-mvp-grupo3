@@ -30,6 +30,20 @@ resource "aws_iam_role_policy_attachment" "logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+# La consola muestra invocaciones y errores de las Lambdas sin que el jurado inicie sesión en AWS
+data "aws_iam_policy_document" "metricas" {
+  statement {
+    actions   = ["cloudwatch:GetMetricData"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "metricas" {
+  name   = "leer-metricas"
+  role   = aws_iam_role.portal.id
+  policy = data.aws_iam_policy_document.metricas.json
+}
+
 data "archive_file" "zip" {
   type        = "zip"
   source_dir  = "${var.src_root}/portal"
@@ -58,6 +72,7 @@ resource "aws_lambda_function" "portal" {
       MOCKS_URL = var.mocks_url
       MOCKS_KEY = var.mocks_key
       APPI_URL  = var.appi_url
+      PREFIJO   = var.prefijo
       CW_URL    = "https://${data.aws_region.actual.name}.console.aws.amazon.com/cloudwatch/home?region=${data.aws_region.actual.name}#dashboards/dashboard/${var.prefijo}-mvp"
     }
   }

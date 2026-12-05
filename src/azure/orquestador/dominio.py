@@ -100,3 +100,27 @@ def leer_estado(id_servicio, tabla=None):
         return {k: d[k] for k in ("idServicio", "estado", "motivo", "actualizado") if k in d}
     except ResourceNotFoundError:
         return None
+
+
+def registrar_traza(id_servicio, paso, detalle="", resultado="ok", tabla=None):
+    """Traza del recorrido (para la consola de demo). Nunca interrumpe el flujo del alta."""
+    import uuid
+
+    try:
+        t = tabla or _tabla("traza")
+        ahora = datetime.now(timezone.utc).isoformat()
+        t.create_entity(
+            {"PartitionKey": id_servicio, "RowKey": f"{ahora}#{uuid.uuid4().hex[:6]}", "paso": paso,
+             "detalle": str(detalle)[:200], "resultado": resultado, "momento": ahora}
+        )
+    except Exception:  # noqa: BLE001 - la traza es observabilidad, no negocio
+        pass
+
+
+def leer_traza(id_servicio, tabla=None):
+    t = tabla or _tabla("traza")
+    filas = t.query_entities("PartitionKey eq @p", parameters={"p": id_servicio})
+    return sorted(
+        ({k: f[k] for k in ("paso", "detalle", "resultado", "momento") if k in f} for f in filas),
+        key=lambda f: f["momento"],
+    )

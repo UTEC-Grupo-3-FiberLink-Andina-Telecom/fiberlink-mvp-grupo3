@@ -5,189 +5,246 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FiberLink · Consola del MVP</title>
 <style>
-  :root{--fondo:#f5f7fb;--tarjeta:#fff;--texto:#1b2433;--suave:#5b6778;--linea:#d9e0ea;--azure:#0b6cbd;--aws:#d4760a;--ok:#1f8a4c;--mal:#c0392b;--alerta:#c98a00;--activo:#e8f1fb}
+  :root{--fondo:#eef2f7;--tarjeta:#fff;--texto:#18222f;--suave:#5b6778;--linea:#d5dde8;--azure:#0b6cbd;--aws:#d4760a;--ok:#1f8a4c;--mal:#c0392b;--alerta:#c98a00;--rep:#7b3fa0}
   *{box-sizing:border-box}
-  body{margin:0;font:15px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--fondo);color:var(--texto)}
-  header{padding:18px 24px;background:#14213d;color:#fff;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
-  header h1{margin:0;font-size:21px} header p{margin:2px 0 0;color:#c9d3e3;font-size:13px}
-  .chip{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}
-  .az{background:#e3effa;color:var(--azure)} .aw{background:#fdf0e1;color:var(--aws)}
-  main{max-width:1280px;margin:0 auto;padding:16px;display:grid;grid-template-columns:300px 1fr;gap:16px}
-  .card{background:var(--tarjeta);border:1px solid var(--linea);border-radius:10px;padding:14px}
-  h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--suave);margin:0 0 10px}
-  .cadena{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-  .eslabon{padding:6px 12px;border-radius:6px;background:#eef1f6;color:#8a95a6;font-weight:600;font-size:13px}
-  .eslabon.mvp{background:#14213d;color:#fff}
-  .esc{border:1px solid var(--linea);border-radius:8px;padding:10px;margin-bottom:8px;cursor:pointer;background:#fff}
-  .esc:hover{border-color:var(--azure)} .esc.sel{border-color:var(--azure);box-shadow:0 0 0 2px #cfe2f6}
-  .esc b{display:block} .esc small{color:var(--suave)}
-  button{width:100%;padding:11px;border:0;border-radius:8px;background:var(--azure);color:#fff;font-weight:600;font-size:15px;cursor:pointer}
+  html,body{height:100%;margin:0}
+  body{font:clamp(13px,0.85vw,17px)/1.35 "Segoe UI",system-ui,sans-serif;background:var(--fondo);color:var(--texto);overflow:hidden}
+  .app{height:100vh;display:grid;grid-template-rows:auto 1fr;gap:8px;padding:8px}
+  header{background:#14213d;color:#fff;border-radius:10px;padding:8px 16px;display:flex;align-items:center;gap:16px}
+  header h1{margin:0;font-size:1.3em;white-space:nowrap} header p{margin:0;color:#c9d3e3;font-size:.88em}
+  .cadena{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+  .esl{padding:3px 7px;border-radius:5px;background:#2a3a5e;color:#8fa0bf;font-size:.8em;font-weight:600}
+  .esl.mvp{background:#fff;color:#14213d}
+  .cuerpo{display:grid;grid-template-columns:minmax(220px,17vw) 1fr minmax(270px,21vw);gap:8px;min-height:0}
+  .card{background:var(--tarjeta);border:1px solid var(--linea);border-radius:10px;padding:10px 12px;min-height:0}
+  h2{font-size:.8em;text-transform:uppercase;letter-spacing:.05em;color:var(--suave);margin:0 0 6px}
+  .izq{display:flex;flex-direction:column;gap:8px;min-height:0}
+  .esc{border:1px solid var(--linea);border-radius:8px;padding:7px 9px;margin-bottom:6px;cursor:pointer}
+  .esc.sel{border-color:var(--azure);box-shadow:0 0 0 2px #cfe2f6}
+  .esc b{display:block;font-size:.95em} .esc .req{font-size:.8em;color:var(--azure);font-weight:600} .esc small{color:var(--suave);font-size:.85em;display:block}
+  button{width:100%;padding:9px;border:0;border-radius:8px;background:var(--azure);color:#fff;font-weight:600;font-size:1.02em;cursor:pointer}
   button:disabled{background:#9db3c9;cursor:wait}
-  .lanes{display:grid;grid-template-columns:1fr 2.2fr 1.6fr;gap:10px}
-  .lane{border-radius:8px;padding:10px;min-height:250px}
-  .lane h3{margin:0 0 8px;font-size:13px}
-  .l-web{background:#fdf6ee} .l-az{background:#eef5fc} .l-aws{background:#fdf6ee}
-  .nodo{background:#fff;border:2px solid var(--linea);border-radius:8px;padding:7px 9px;margin-bottom:7px;font-size:13px;transition:all .3s}
-  .nodo small{display:block;color:var(--suave);font-size:11px}
-  .nodo.on{border-color:var(--azure);background:var(--activo)} .l-aws .nodo.on,.l-web .nodo.on{border-color:var(--aws);background:#fff3e3}
-  .nodo.ok{border-color:var(--ok);background:#e9f7ef} .nodo.mal{border-color:var(--mal);background:#fdecea} .nodo.alerta{border-color:var(--alerta);background:#fff7df}
-  .pasos{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
-  .paso{flex:1;min-width:120px;text-align:center;padding:8px 6px;border-radius:6px;background:#eef1f6;color:#8a95a6;font-weight:600;font-size:12px}
+  .res{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center}
+  .num{font-size:3em;font-weight:700;line-height:1}
+  .ver{font-weight:700;font-size:.95em}
+  .centro{display:grid;grid-template-rows:1fr auto;gap:8px;min-height:0}
+  .diag{position:relative;min-height:0;padding:4px}
+  svg{width:100%;height:100%;display:block}
+  .nodo rect{fill:#fff;stroke:#c7d1de;stroke-width:2;rx:9;transition:all .25s}
+  .nodo text{font-size:13.5px;fill:#18222f} .nodo .t2{font-size:11px;fill:#5b6778} .nodo .bd{font-size:11.5px;font-weight:700}
+  .nodo.on rect{stroke:var(--azure);fill:#e8f1fb} .nodo.aw.on rect{stroke:var(--aws);fill:#fff3e3}
+  .nodo.ok rect{stroke:var(--ok);fill:#e9f7ef} .nodo.mal rect{stroke:var(--mal);fill:#fdecea} .nodo.alerta rect{stroke:var(--alerta);fill:#fff7df} .nodo.rep rect{stroke:var(--rep);fill:#f3e9fa}
+  .arista{fill:none;stroke:#b8c3d1;stroke-width:2} .arista.on{stroke:#7f93ad}
+  .paq{filter:drop-shadow(0 0 4px rgba(0,0,0,.35))}
+  .lane{font-size:13px;font-weight:700}
+  .pasos{display:flex;gap:4px}
+  .paso{flex:1;text-align:center;padding:6px 4px;border-radius:6px;background:#e4e9f0;color:#8a95a6;font-weight:600;font-size:.8em}
   .paso.hecho{background:#d9efe2;color:var(--ok)} .paso.actual{background:var(--azure);color:#fff}
   .paso.malo{background:#fbd9d5;color:var(--mal)} .paso.pend{background:#fde9b5;color:#7a5600}
-  .der{display:grid;gap:16px}
-  .fila{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  .num{font-size:34px;font-weight:700}
-  .veredicto{font-size:16px;font-weight:700;margin-top:6px}
-  .bitacora{font:12.5px/1.5 Consolas,monospace;max-height:220px;overflow:auto;background:#0f172a;color:#d6e2f5;border-radius:8px;padding:10px}
-  .bitacora .t{color:#7f8ea8} .bitacora .e{color:#7ee2a8} .bitacora .x{color:#ff9a8f}
-  a{color:var(--azure)} .obs a{display:block;margin:4px 0}
-  @media (max-width:900px){main{grid-template-columns:1fr}.lanes,.fila{grid-template-columns:1fr}}
+  .der{display:grid;grid-template-rows:1fr auto;gap:8px;min-height:0}
+  .linea{list-style:none;margin:0;padding:0;overflow:hidden;font-size:.88em}
+  .linea li{display:grid;grid-template-columns:38px 14px 1fr;gap:4px;padding:3px 0;border-bottom:1px dashed #e6ebf1}
+  .linea .s{color:var(--suave);font-variant-numeric:tabular-nums} .linea .d{width:10px;height:10px;border-radius:50%;margin-top:3px}
+  .salud{font-size:.88em}
+  .salud .f{display:grid;grid-template-columns:12px 1fr auto;gap:6px;align-items:center;padding:2px 0}
+  .pt{width:10px;height:10px;border-radius:50%;background:#b8c3d1} .pt.ok{background:var(--ok)} .pt.mal{background:var(--mal)}
+  .salud .v{color:var(--suave);font-variant-numeric:tabular-nums}
+  .lam{display:grid;grid-template-columns:1fr auto auto;gap:2px 8px;font-size:.85em;margin-top:4px}
+  .lam span:nth-child(3n+2),.lam span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
+  a{color:var(--azure)}
 </style>
 </head>
 <body>
+<div class="app">
 <header>
-  <div><h1>FiberLink Andina Telecom · MVP «alta sin cobro doble»</h1>
-  <p>Grupo 3 · Orquestador del ciclo de vida (C4 nivel 3) · <span class="chip az">Azure: núcleo</span> <span class="chip aw">AWS: canal web y sistemas simulados</span></p></div>
-  <div id="idserv" style="font-family:Consolas,monospace;font-size:13px;color:#c9d3e3"></div>
+  <div><h1>FiberLink · MVP «alta sin cobro doble»</h1><p>Grupo 3 · C4 nivel 3 · Azure núcleo · AWS canal y sistemas simulados</p></div>
+  <div class="cadena"><span class="esl">Captación</span><span class="esl mvp">Contratación</span><span class="esl mvp">Instalación</span><span class="esl mvp">Activación</span><span class="esl mvp">Facturación</span><span class="esl">Operación de red</span><span class="esl">Soporte</span></div>
+  <div id="idserv" style="font:12px Consolas,monospace;color:#c9d3e3;white-space:nowrap"></div>
 </header>
-<main>
-  <section class="card cadena">
-    <h2 style="margin:0 10px 0 0">Cadena de valor cubierta</h2>
-    <span class="eslabon">Captación</span>
-    <span class="eslabon mvp">Contratación</span><span class="eslabon mvp">Instalación</span>
-    <span class="eslabon mvp">Activación</span><span class="eslabon mvp">Facturación (cobro único)</span>
-    <span class="eslabon">Operación de red</span><span class="eslabon">Soporte</span>
-  </section>
-
-  <aside class="card">
-    <h2>Escenarios validados</h2>
-    <div class="esc sel" data-esc="feliz"><b>1 · Alta completa</b><small>Contrato → instalación → activación → 1 cargo</small></div>
-    <div class="esc" data-esc="repetido"><b>2 · Evento repetido</b><small>El contrato llega 2 veces: no cobra dos veces</small></div>
-    <div class="esc" data-esc="rechaza"><b>3 · OSS rechaza</b><small>SAGA compensa: libera puerto, 0 cargos</small></div>
-    <div class="esc" data-esc="timeout"><b>4 · OSS no responde</b><small>Circuit breaker: pendiente + alerta, 0 cargos. Abre el circuito 60 s: espera 1 min antes de otro escenario</small></div>
-    <button id="correr">Ejecutar escenario</button>
-    <p style="font-size:12px;color:var(--suave);margin:10px 0 0">La consola llama a la ingesta en Azure desde AWS. Las claves viven solo en la Lambda; el navegador no las ve.</p>
+<div class="cuerpo">
+  <aside class="izq">
+    <section class="card" style="flex:1;overflow:hidden">
+      <h2>Escenarios que cierran el caso</h2>
+      <div class="esc sel" data-esc="feliz"><span class="req">HU-201 · ESC-201-P01</span><b>1 · Activación confirmada</b><small>Instalación + OSS confirma → ACTIVO → FACTURADO con 1 cargo</small></div>
+      <div class="esc" data-esc="repetido"><span class="req">HU-202 · ESC-202-P01</span><b>2 · Evento repetido</b><small>El contrato llega 2 veces → se procesa una vez, 1 cargo</small></div>
+      <div class="esc" data-esc="rechaza"><span class="req">HU-201 · ESC-201-N01</span><b>3 · OSS rechaza</b><small>Saga compensa: libera el puerto → FALLIDO, 0 cargos</small></div>
+      <div class="esc" data-esc="timeout"><span class="req">HU-201 · ESC-201-N02</span><b>4 · OSS no responde</b><small>Reintentos → circuito abierto → PENDIENTE + alerta, 0 cargos (espera 1 min antes de otro)</small></div>
+      <button id="correr">Ejecutar escenario</button>
+    </section>
+    <section class="card">
+      <h2>Resultado</h2>
+      <div class="res"><div class="num" id="cargos">–</div><div><div style="font-size:.88em;color:var(--suave)">cargos en facturación</div><div id="esperado" style="font-size:.88em">Elige un escenario.</div></div></div>
+      <div class="ver" id="veredicto" style="margin-top:6px"></div>
+    </section>
   </aside>
 
-  <div class="der">
-    <section class="card">
-      <h2>Recorrido del alta</h2>
-      <div class="lanes">
-        <div class="lane l-web"><h3 style="color:var(--aws)">Canal web · AWS</h3>
-          <div class="nodo" id="n-web">Consola de demo<small>Lambda + API Gateway HTTP</small></div></div>
-        <div class="lane l-az"><h3 style="color:var(--azure)">Núcleo · Azure</h3>
-          <div class="nodo" id="n-ing">Ingesta HTTP<small>Function · MessageId = idOperacion</small></div>
-          <div class="nodo" id="n-bus">Service Bus «alta-eventos»<small>Detección de duplicados · DLQ</small></div>
-          <div class="nodo" id="n-rec">Receptor idempotente<small>Clave única por operación</small></div>
-          <div class="nodo" id="n-orq">Orquestador SAGA<small>Durable Functions · temporizador · circuit breaker</small></div>
-          <div class="nodo" id="n-est">Estado del servicio<small>Table Storage (ETag) · API de lectura (CQRS)</small></div></div>
-        <div class="lane l-aws"><h3 style="color:var(--aws)">Sistemas simulados · AWS</h3>
-          <div class="nodo" id="n-inv">Inventario de red<small>Reserva / libera puerto</small></div>
-          <div class="nodo" id="n-oss">OSS de activación<small>Activa el servicio</small></div>
-          <div class="nodo" id="n-fac">Facturación<small>Un cargo por Idempotency-Key</small></div>
-          <div class="nodo" id="n-not">Notificaciones<small>SNS · correo al cliente / alerta</small></div></div>
-      </div>
-      <div class="pasos">
-        <div class="paso" id="p-CONTRATADO">CONTRATADO</div><div class="paso" id="p-EN_ACTIVACION">EN ACTIVACIÓN</div>
-        <div class="paso" id="p-ACTIVO">ACTIVO</div><div class="paso" id="p-FACTURADO">FACTURADO</div>
-        <div class="paso" id="p-PENDIENTE_CONFIRMACION">PENDIENTE</div><div class="paso" id="p-EN_COMPENSACION">COMPENSANDO</div><div class="paso" id="p-FALLIDO">FALLIDO</div>
-      </div>
-    </section>
-
-    <div class="fila">
-      <section class="card"><h2>Resultado</h2>
-        <div>Cargos en facturación</div><div class="num" id="cargos">–</div>
-        <div id="esperado" style="color:var(--suave)">Elige un escenario y ejecútalo.</div>
-        <div class="veredicto" id="veredicto"></div></section>
-      <section class="card obs"><h2>Observabilidad</h2>
-        <div id="lat" style="font-size:13px;color:var(--suave)">Latencia AWS → Azure: –</div>
-        <a href="__APPI_URL__" target="_blank" rel="noopener">Application Insights · mapa de aplicación y trazas (Azure)</a>
-        <a href="__CW_URL__" target="_blank" rel="noopener">CloudWatch · tablero de Lambdas y API (AWS)</a>
-        <a href="https://github.com/UTEC-Grupo-3-FiberLink-Andina-Telecom/fiberlink-mvp-grupo3/actions/workflows/cd.yml" target="_blank" rel="noopener">GitHub Actions · pipeline cd y pruebas e2e</a></section>
+  <section class="centro">
+    <div class="card diag">
+      <svg id="svg" viewBox="0 0 1000 450" preserveAspectRatio="xMidYMid meet" aria-label="Recorrido del alta entre AWS y Azure">
+        <rect x="2" y="2" width="142" height="446" rx="10" fill="#fdf3e6"/><text class="lane" x="10" y="22" fill="#d4760a">Canal web · AWS</text>
+        <rect x="156" y="2" width="486" height="446" rx="10" fill="#eaf2fb"/><text class="lane" x="166" y="22" fill="#0b6cbd">Núcleo · Azure</text>
+        <rect x="654" y="2" width="344" height="446" rx="10" fill="#fdf3e6"/><text class="lane" x="664" y="22" fill="#d4760a">Sistemas simulados · AWS (DC)</text>
+        <g id="aristas"></g><g id="nodos"></g><g id="paqs"></g>
+      </svg>
     </div>
+    <div class="card pasos" id="pasos"></div>
+  </section>
 
-    <section class="card"><h2>Bitácora</h2><div class="bitacora" id="log"></div></section>
-  </div>
-</main>
+  <aside class="der">
+    <section class="card" style="overflow:hidden;display:flex;flex-direction:column">
+      <h2>Recorrido en vivo <span id="reloj" style="float:right;font-weight:400"></span></h2>
+      <ul class="linea" id="linea"><li><span></span><span></span><span style="color:var(--suave)">Ejecuta un escenario para ver cada paso.</span></li></ul>
+    </section>
+    <section class="card salud">
+      <h2>Salud de los servicios <span id="saludhora" style="float:right;font-weight:400"></span></h2>
+      <div id="salud">Consultando…</div>
+      <div style="margin-top:6px;font-size:.8em"><a href="__APPI_URL__" target="_blank" rel="noopener">App Insights</a> · <a href="__CW_URL__" target="_blank" rel="noopener">CloudWatch</a> · <a href="https://github.com/UTEC-Grupo-3-FiberLink-Andina-Telecom/fiberlink-mvp-grupo3/actions/workflows/cd.yml" target="_blank" rel="noopener">Pipeline</a></div>
+    </section>
+  </aside>
+</div>
+</div>
 <script>
-const ESC = {
-  feliz:    {fin:["FACTURADO"], cargos:1, txt:"Esperado: FACTURADO con 1 cargo"},
-  repetido: {fin:["FACTURADO"], cargos:1, txt:"Esperado: FACTURADO con 1 cargo aunque el contrato llegó 2 veces"},
-  rechaza:  {fin:["FALLIDO"], cargos:0, txt:"Esperado: FALLIDO (compensado) con 0 cargos", modo:"rechaza"},
-  timeout:  {fin:["PENDIENTE_CONFIRMACION"], cargos:0, txt:"Esperado: PENDIENTE de confirmación con 0 cargos", modo:"timeout"}
-};
-const NODOS = {
-  CONTRATADO:["n-web","n-ing","n-bus","n-rec","n-orq","n-est"],
-  EN_ACTIVACION:["n-orq","n-inv","n-oss","n-est"], ACTIVO:["n-orq","n-oss","n-est"],
-  FACTURADO:["n-orq","n-fac","n-not","n-est"], PENDIENTE_CONFIRMACION:["n-orq","n-oss","n-not","n-est"],
-  EN_COMPENSACION:["n-orq","n-inv","n-est"], FALLIDO:["n-orq","n-est"]
-};
-let sel = "feliz";
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-document.querySelectorAll(".esc").forEach(e => e.onclick = () => {
-  document.querySelectorAll(".esc").forEach(x => x.classList.remove("sel")); e.classList.add("sel"); sel = e.dataset.esc;
-});
-function log(txt, cls){ const h = new Date().toLocaleTimeString(); $("log").innerHTML += `<div><span class="t">${h}</span> <span class="${cls||""}">${txt}</span></div>`; $("log").scrollTop = 1e9; }
-function limpiar(){
-  document.querySelectorAll(".nodo").forEach(n => n.className = "nodo");
-  document.querySelectorAll(".paso").forEach(p => p.className = "paso");
-  $("cargos").textContent = "–"; $("veredicto").textContent = ""; $("log").innerHTML = "";
-}
-function pintar(estado, visto){
-  document.querySelectorAll(".nodo").forEach(n => n.classList.remove("on"));
-  (NODOS[estado]||[]).forEach(id => $(id).classList.add("on"));
-  document.querySelectorAll(".paso").forEach(p => p.classList.remove("actual","malo","pend"));
-  visto.forEach(e => $("p-"+e) && $("p-"+e).classList.add("hecho"));
-  const p = $("p-"+estado); if (p){ p.classList.remove("hecho"); p.classList.add(estado==="FALLIDO"||estado==="EN_COMPENSACION"?"malo":estado==="PENDIENTE_CONFIRMACION"?"pend":"actual"); }
-  if (estado==="FACTURADO"){ $("n-fac").classList.add("ok"); $("n-oss").classList.add("ok"); $("n-inv").classList.add("ok"); }
-  if (estado==="EN_COMPENSACION"||estado==="FALLIDO"){ $("n-oss").classList.add("mal"); $("n-inv").classList.add("alerta"); }
-  if (estado==="PENDIENTE_CONFIRMACION"){ $("n-oss").classList.add("alerta"); $("n-not").classList.add("alerta"); }
-}
-async function api(metodo, ruta, cuerpo){
-  const r = await fetch(ruta, {method:metodo, headers:{"content-type":"application/json"}, body: cuerpo?JSON.stringify(cuerpo):undefined});
-  return r.json();
-}
-async function evento(tipo, cuerpo){
-  $("n-web").classList.add("on");
-  const r = await api("POST", "/api/"+tipo, cuerpo);
-  log(`POST ${tipo} → Azure ${r.codigo} en ${r.ms} ms`, r.codigo===202?"e":"x");
-  $("lat").textContent = `Latencia AWS → Azure (ingesta): ${r.ms} ms`;
-  return r;
-}
-$("correr").onclick = async () => {
-  const e = ESC[sel]; limpiar(); $("correr").disabled = true;
-  const id = "DEMO-" + Math.random().toString(36).slice(2,8).toUpperCase();
-  $("idserv").textContent = "idServicio: " + id; $("esperado").textContent = e.txt;
-  const alta = {idServicio:id, idOperacion:"OP-"+id, plan:"Hogar 600 Mbps"};
-  if (e.modo){ alta.modoOss = e.modo; }
-  try {
-    log(`Escenario «${sel}» · ${id}`);
-    await evento("contratos", alta);
-    if (sel==="repetido"){ await evento("contratos", alta); log("Mismo idOperacion: el bus y el receptor descartan el duplicado", "e"); }
-    let visto = [], estado = null, ultimo = null, instalado = false, t0 = Date.now();
-    while (Date.now() - t0 < 240000){
-      const r = await api("GET", "/api/estado/" + id);
-      estado = r.estado && r.estado.estado;
-      if (estado && estado !== ultimo){
-        log(`Estado → ${estado}${r.estado.motivo?" ("+r.estado.motivo+")":""}`, estado==="FALLIDO"?"x":"e");
-        if (ultimo) visto.push(ultimo); ultimo = estado; pintar(estado, visto);
-      }
-      if (r.cargos !== null && r.cargos !== undefined) $("cargos").textContent = r.cargos;
-      if (estado === "CONTRATADO" && !instalado){ await sleep(3000); log("Técnico registra la instalación"); await evento("instalaciones", {idServicio:id, idOperacion:"INST-"+id}); instalado = true; }
-      if (e.fin.includes(estado)){
-        await sleep(1500); const f = await api("GET", "/api/estado/" + id); $("cargos").textContent = f.cargos;
-        const bien = f.cargos === e.cargos;
-        $("veredicto").innerHTML = bien ? `<span style="color:var(--ok)">✓ Cumple: ${estado} con ${f.cargos} cargo(s)</span>` : `<span style="color:var(--mal)">✗ No cumple: ${f.cargos} cargo(s)</span>`;
-        log(`Fin: ${estado} · cargos = ${f.cargos}`, bien?"e":"x"); break;
-      }
-      await sleep(2000);
-    }
-    if (!e.fin.includes(estado)) log("Tiempo agotado esperando el estado final", "x");
-  } catch (err) { log("Error: " + err, "x"); }
-  $("correr").disabled = false;
+const NS = "http://www.w3.org/2000/svg";
+const NODOS = {
+  web:{x:12,y:196,w:124,h:84,t:"Consola de demo",s:"Lambda + API GW",aws:1},
+  sb:{x:168,y:44,w:136,h:84,t:"Service Bus",s:"duplicados · DLQ"},
+  ing:{x:168,y:196,w:136,h:84,t:"Ingesta HTTP",s:"MessageId = operación"},
+  est:{x:168,y:356,w:136,h:80,t:"Estado único",s:"Table Storage · ETag"},
+  rx:{x:334,y:44,w:142,h:84,t:"Receptor",s:"consumidor idempotente"},
+  orq:{x:334,y:196,w:142,h:84,t:"Orquestador SAGA",s:"Durable Functions"},
+  cb:{x:334,y:356,w:142,h:80,t:"Circuit breaker",s:"Durable Entity · OSS"},
+  act:{x:502,y:196,w:128,h:84,t:"Adaptadores",s:"reintento · ACL"},
+  agw:{x:666,y:166,w:104,h:144,t:"API Gateway",s:"API key · DC",aws:1},
+  inv:{x:798,y:36,w:192,h:76,t:"Inventario de red",s:"reserva / libera puerto",aws:1},
+  oss:{x:798,y:128,w:192,h:76,t:"OSS de activación",s:"activa el servicio",aws:1},
+  fac:{x:798,y:220,w:192,h:76,t:"Facturación",s:"1 cargo por Idempotency-Key",aws:1},
+  ntf:{x:798,y:312,w:192,h:76,t:"Notificaciones",s:"SNS · cliente / alerta",aws:1}
 };
+const ARISTAS = {
+  web_ing:"M136 238 L168 238", ing_sb:"M236 196 L236 128", sb_rx:"M304 86 L334 86", rx_orq:"M405 128 L405 196",
+  orq_est:"M334 252 L318 252 L318 396 L304 396", orq_cb:"M405 280 L405 356", orq_act:"M476 238 L502 238",
+  act_agw:"M630 238 L666 238", agw_inv:"M770 186 L784 186 L784 74 L798 74", agw_oss:"M770 210 L790 210 L790 166 L798 166",
+  agw_fac:"M770 258 L798 258", agw_ntf:"M770 290 L784 290 L784 350 L798 350"
+};
+const BADGE = {}, PATH = {};
+for (const [id,d] of Object.entries(ARISTAS)){ const p=document.createElementNS(NS,"path"); p.setAttribute("d",d); p.setAttribute("class","arista"); p.id="a-"+id; $("aristas").appendChild(p); PATH[id]=p; }
+for (const [id,n] of Object.entries(NODOS)){
+  const g=document.createElementNS(NS,"g"); g.setAttribute("class","nodo"+(n.aws?" aw":"")); g.id="n-"+id;
+  g.innerHTML=`<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"></rect><text x="${n.x+9}" y="${n.y+22}" font-weight="700">${n.t}</text><text class="t2" x="${n.x+9}" y="${n.y+40}">${n.s}</text><text class="bd" x="${n.x+9}" y="${n.y+n.h-12}"></text>`;
+  $("nodos").appendChild(g); BADGE[id]=g.querySelector(".bd");
+}
+const ESTADOS=["CONTRATADO","EN_ACTIVACION","ACTIVO","FACTURADO","PENDIENTE_CONFIRMACION","EN_COMPENSACION","FALLIDO"];
+const ETQ={CONTRATADO:"CONTRATADO",EN_ACTIVACION:"EN ACTIVACIÓN",ACTIVO:"ACTIVO",FACTURADO:"FACTURADO",PENDIENTE_CONFIRMACION:"PENDIENTE",EN_COMPENSACION:"COMPENSANDO",FALLIDO:"FALLIDO"};
+$("pasos").innerHTML = ESTADOS.map(e=>`<div class="paso" id="p-${e}">${ETQ[e]}</div>`).join("");
+const COLOR={ok:"#1f8a4c",rechazo:"#c0392b",falla:"#c98a00",repetido:"#7b3fa0",descartado:"#c0392b",ida:"#0b6cbd"};
+const ESC = {
+  feliz:{fin:["FACTURADO"],cargos:1,txt:"Esperado: FACTURADO · 1 cargo"},
+  repetido:{fin:["FACTURADO"],cargos:1,txt:"Esperado: FACTURADO · 1 cargo"},
+  rechaza:{fin:["FALLIDO"],cargos:0,txt:"Esperado: FALLIDO · 0 cargos",modo:"rechaza"},
+  timeout:{fin:["PENDIENTE_CONFIRMACION"],cargos:0,txt:"Esperado: PENDIENTE · 0 cargos",modo:"timeout"}
+};
+let sel="feliz", t0=0, vistos=0, cola=[], animando=false;
+document.querySelectorAll(".esc").forEach(e=>e.onclick=()=>{document.querySelectorAll(".esc").forEach(x=>x.classList.remove("sel"));e.classList.add("sel");sel=e.dataset.esc;});
+
+function marcar(id, clase, texto, color){
+  const g=$("n-"+id); if(!g) return;
+  g.classList.remove("on","ok","mal","alerta","rep"); if(clase) g.classList.add(clase);
+  if(texto!==undefined){ BADGE[id].textContent=texto; BADGE[id].setAttribute("fill", color||"#18222f"); }
+}
+function viajar(arista, color, reverso){
+  return new Promise(res=>{
+    const p=PATH[arista]; if(!p) return res(); p.classList.add("on");
+    const L=p.getTotalLength(), c=document.createElementNS(NS,"circle");
+    c.setAttribute("r",7); c.setAttribute("fill",color); c.setAttribute("class","paq"); $("paqs").appendChild(c);
+    const dur=Math.max(260, L*2.2), ini=performance.now();
+    (function paso(t){ const k=Math.min(1,(t-ini)/dur); const pt=p.getPointAtLength((reverso?1-k:k)*L);
+      c.setAttribute("cx",pt.x); c.setAttribute("cy",pt.y);
+      if(k<1) requestAnimationFrame(paso); else { c.remove(); res(); } })(ini);
+  });
+}
+async function ruta(aristas, color, reverso){ for(const a of (reverso?[...aristas].reverse():aristas)) await viajar(a,color,reverso); }
+const SIST={inventario:["inv","agw_inv"],inventario_libera:["inv","agw_inv"],oss:["oss","agw_oss"],oss_desactiva:["oss","agw_oss"],facturacion:["fac","agw_fac"],notificacion:["ntf","agw_ntf"]};
+const NOMBRE={ingesta:"Ingesta",receptor:"Receptor",duplicado:"Receptor",orquestador:"Orquestador",estado:"Estado",inventario:"Inventario · reserva",inventario_libera:"Inventario · libera (compensación)",oss:"OSS · activa",oss_desactiva:"OSS · desactiva",facturacion:"Facturación",notificacion:"Notificación"};
+
+async function animar(ev){
+  const r=ev.resultado||"ok", col=COLOR[r]||COLOR.ok;
+  if(ev.paso==="ingesta"){ marcar("web","on"); await ruta(["web_ing"],COLOR.ida); marcar("ing","on",ev.detalle.startsWith("Contrato")?"✓ contrato":"✓ instalación"); await ruta(["ing_sb"],COLOR.ida); marcar("sb","on"); }
+  else if(ev.paso==="receptor"){ await ruta(["sb_rx"],COLOR.ida); marcar("rx","on","✓ recibido"); }
+  else if(ev.paso==="duplicado"){ await ruta(["sb_rx"],COLOR.descartado); marcar("rx","mal","✗ duplicado descartado",COLOR.mal); }
+  else if(ev.paso==="orquestador"){ await ruta(["rx_orq"],COLOR.ida); marcar("orq","on",ev.detalle.startsWith("saga")?"▶ saga iniciada":"▶ instalación"); }
+  else if(ev.paso==="estado"){ const e=ev.detalle.split(" ")[0]; await ruta(["orq_est"],COLOR.ida); marcar("est","on",ETQ[e]||e,"#0b6cbd"); pintarEstado(e);
+    if(e==="PENDIENTE_CONFIRMACION"){ await ruta(["orq_cb"],COLOR.mal); marcar("cb","mal","⚡ abierto 60 s",COLOR.mal); } }
+  else if(SIST[ev.paso]){ const [n,a]=SIST[ev.paso]; marcar("orq","on"); marcar("act","on"); marcar("agw","on");
+    await ruta(["orq_act","act_agw",a],COLOR.ida); await ruta(["orq_act","act_agw",a],col,true);
+    const t={ok:"✓ "+ev.paso.replace("_"," "),rechazo:"✗ rechazo",falla:"⏱ sin respuesta · reintento",repetido:"⟲ ya registrado (no cobra)"}[r]||r;
+    marcar(n,{ok:"ok",rechazo:"mal",falla:"alerta",repetido:"rep"}[r],t,col);
+    if(r==="falla"){ marcar("act","alerta","↻ reintento",COLOR.falla); }
+    if(ev.paso==="notificacion"&&ev.detalle.toLowerCase().includes("oss")){ marcar("ntf","alerta","⚠ alerta al backoffice",COLOR.falla); } }
+}
+const VISTOS=new Set();
+function pintarEstado(e){
+  document.querySelectorAll(".paso").forEach(p=>p.classList.remove("actual","malo","pend","hecho"));
+  VISTOS.forEach(x=>{ if(x!==e) $("p-"+x).classList.add(x==="EN_COMPENSACION"?"malo":"hecho"); }); VISTOS.add(e);
+  const p=$("p-"+e); if(p) p.classList.add(e==="FALLIDO"||e==="EN_COMPENSACION"?"malo":e==="PENDIENTE_CONFIRMACION"?"pend":"actual");
+}
+function linea(ev){
+  const s=((new Date(ev.momento)-t0)/1000).toFixed(1)+"s", col=COLOR[ev.resultado]||COLOR.ok;
+  if(ev.paso==="estado"){ const e=ev.detalle.split(" ")[0]; ev={...ev,detalle:(ETQ[e]||e)+(ev.detalle.length>e.length?" · "+ev.detalle.slice(e.length+1,e.length+40):"")}; }
+  const li=document.createElement("li"); li.innerHTML=`<span class="s">${s}</span><span class="d" style="background:${col}"></span><span><b>${NOMBRE[ev.paso]||ev.paso}</b> · ${ev.detalle||""}</span>`;
+  const ul=$("linea"); ul.appendChild(li); while(ul.scrollHeight>ul.clientHeight && ul.children.length>1) ul.removeChild(ul.firstChild);
+}
+async function bombear(){ if(animando) return; animando=true; while(cola.length){ const ev=cola.shift(); linea(ev); await animar(ev); } animando=false; }
+function limpiar(){
+  for(const id in NODOS){ marcar(id,"",""); } document.querySelectorAll(".arista").forEach(a=>a.classList.remove("on"));
+  document.querySelectorAll(".paso").forEach(p=>p.className="paso"); VISTOS.clear(); $("linea").innerHTML=""; $("cargos").textContent="–"; $("veredicto").textContent=""; vistos=0; cola=[];
+}
+async function api(m,ruta,c){ const r=await fetch(ruta,{method:m,headers:{"content-type":"application/json"},body:c?JSON.stringify(c):undefined}); return r.json(); }
+
+$("correr").onclick = async () => {
+  const e=ESC[sel]; limpiar(); $("correr").disabled=true; t0=new Date();
+  const id="DEMO-"+Math.random().toString(36).slice(2,8).toUpperCase(); $("idserv").textContent="idServicio "+id; $("esperado").textContent=e.txt;
+  const alta={idServicio:id,idOperacion:"OP-"+id,plan:"Hogar 600 Mbps"}; if(e.modo) alta.modoOss=e.modo;
+  const reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
+  try{
+    await api("POST","/api/contratos",alta);
+    if(sel==="repetido") await api("POST","/api/contratos",alta);
+    let instalado=false, estado=null, fin=Date.now()+240000;
+    while(Date.now()<fin){
+      const [tr,st]=await Promise.all([api("GET","/api/traza/"+id),api("GET","/api/estado/"+id)]);
+      const nuevos=(tr.traza||[]).slice(vistos); vistos+=nuevos.length; cola.push(...nuevos); bombear();
+      estado=st.estado&&st.estado.estado; if(st.cargos!=null) $("cargos").textContent=st.cargos;
+      if(estado==="CONTRATADO"&&!instalado){ instalado=true; await sleep(2500); await api("POST","/api/instalaciones",{idServicio:id,idOperacion:"INST-"+id}); }
+      if(e.fin.includes(estado)){ await sleep(2500); const t2=await api("GET","/api/traza/"+id); cola.push(...(t2.traza||[]).slice(vistos)); vistos=(t2.traza||[]).length; bombear();
+        while(animando||cola.length) await sleep(300);
+        const f=await api("GET","/api/estado/"+id); $("cargos").textContent=f.cargos; const bien=f.cargos===e.cargos;
+        $("veredicto").innerHTML=bien?`<span style="color:var(--ok)">✓ Cumple el escenario: ${ETQ[estado]} · ${f.cargos} cargo(s)</span>`:`<span style="color:var(--mal)">✗ No cumple: ${f.cargos} cargo(s)</span>`; break; }
+      await sleep(1200);
+    }
+    if(!e.fin.includes(estado)) $("veredicto").innerHTML='<span style="color:var(--mal)">Tiempo agotado</span>';
+  }catch(err){ $("veredicto").textContent="Error: "+err; }
+  clearInterval(reloj); $("correr").disabled=false; salud();
+};
+
+async function salud(){
+  try{
+    const s=await api("GET","/api/salud"), a=s.azure||{}, l=s.lambdas||{};
+    const f=(n,o,v)=>`<div class="f"><span class="pt ${o?"ok":"mal"}"></span><span>${n}</span><span class="v">${v}</span></div>`;
+    const ms=o=>o&&o.ok?o.ms+" ms":(o&&o.error?"caído":"–");
+    const ins=a.durable&&a.durable.instancias?Object.entries(a.durable.instancias).map(([k,v])=>`${{Completed:"completadas",Running:"en curso",Failed:"fallidas",Pending:"pendientes"}[k]||k} ${v}`).join(" · "):"";
+    let h=f("Function App (ingesta, API)",a.funcion&&a.funcion.ok,ms(a.funcion))
+      +f("Service Bus",a.serviceBus&&a.serviceBus.ok,a.serviceBus&&a.serviceBus.ok?"DLQ "+a.serviceBus.dlq:"caído")
+      +f("Durable (orquestaciones 2 h)",a.durable&&a.durable.ok,ins||ms(a.durable))
+      +f("Table Storage (estado)",a.tablas&&a.tablas.ok,ms(a.tablas))
+      +f("Key Vault",a.keyVault&&a.keyVault.ok,ms(a.keyVault))
+      +f("Azure → API del DC (AWS)",a.awsApi&&a.awsApi.ok,ms(a.awsApi));
+    if(!l.error){ h+='<div class="lam"><span style="color:var(--suave)">Lambdas · 15 min</span><span style="color:var(--suave)">llamadas</span><span style="color:var(--suave)">errores</span>'
+      +Object.entries(l).map(([n,v])=>`<span>${n}</span><span>${v.invocaciones}</span><span style="color:${v.errores?"#c0392b":"inherit"}">${v.errores}</span>`).join("")+"</div>"; }
+    $("salud").innerHTML=h; $("saludhora").textContent=new Date().toLocaleTimeString();
+  }catch(err){ $("salud").innerHTML='<div class="f"><span class="pt mal"></span><span>No se pudo consultar</span><span></span></div>'; }
+}
+salud(); setInterval(salud,30000);
 </script>
 </body>
 </html>

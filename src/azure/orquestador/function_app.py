@@ -7,6 +7,7 @@ cambio al bus en la misma actividad (al menos una vez; los consumidores son idem
 import json
 import logging
 import os
+import time
 
 import azure.durable_functions as df
 import azure.functions as func
@@ -14,7 +15,7 @@ import azure.functions as func
 import circuito
 import saga
 from adaptadores import Adaptador
-from dominio import guardar_estado, leer_estado, registrar_clave
+from dominio import guardar_estado, leer_estado, leer_traza, registrar_clave, registrar_traza
 
 app = df.DFApp(http_auth_level=func.AuthLevel.FUNCTION)
 PLAZO = int(os.environ.get("PLAZO_INSTALACION_SEG", "120"))
@@ -57,6 +58,7 @@ def ingesta(req: func.HttpRequest) -> func.HttpResponse:
     with ServiceBusClient(os.environ["SB__fullyQualifiedNamespace"], DefaultAzureCredential()) as sb:
         with sb.get_topic_sender("alta-eventos") as tx:
             tx.send_messages(ServiceBusMessage(json.dumps(cuerpo), message_id=cuerpo["idOperacion"], subject=etiqueta))
+    registrar_traza(cuerpo["idServicio"], "ingesta", f"{etiqueta} · {cuerpo['idOperacion']}")
     return func.HttpResponse('{"aceptado":true}', status_code=202, mimetype="application/json")
 
 
@@ -67,13 +69,17 @@ async def receptor(msg: func.ServiceBusMessage, client: df.DurableOrchestrationC
     evento = json.loads(msg.get_body())
     tipo = msg.label or evento.get("tipo")
     op, ids = evento["idOperacion"], evento["idServicio"]
+    registrar_traza(ids, "receptor", f"{tipo} · {op}")
     if tipo == "ContratoFirmado":
         if not registrar_clave(op):
             logging.warning("Duplicado descartado: %s", op)
+            registrar_traza(ids, "duplicado", f"{op} ya procesado", "descartado")
             return
         await client.start_new("orquestador_alta", instance_id=ids, client_input=evento)
+        registrar_traza(ids, "orquestador", "saga iniciada")
     elif tipo == "InstalacionCompletada":
         await client.raise_event(ids, "InstalacionCompletada", evento)
+        registrar_traza(ids, "orquestador", "instalación recibida")
     else:
         logging.warning("Evento ignorado: %s", tipo)
 
@@ -96,34 +102,51 @@ def circuito_oss(context: df.DurableEntityContext):
 
 
 # 4) Actividades = adaptadores (reintento lo da Durable)
+def _llamar(a, paso, ruta, **kw):
+    """Adaptador con traza: cada intento (también los reintentos de Durable) queda en la consola."""
+    t0 = time.perf_counter()
+    try:
+        r = _adp().post(ruta, a, **kw)
+    except Exception as e:
+        registrar_traza(a["idServicio"], paso, f"{e} · {round((time.perf_counter() - t0) * 1000)} ms", "falla")
+        raise
+    ms = round((time.perf_counter() - t0) * 1000)
+    if not r.get("ok"):
+        registrar_traza(a["idServicio"], paso, f"{r.get('motivo', '')} · {ms} ms", "rechazo")
+    else:
+        res = "repetido" if r.get("cargo") == "ya registrado" else "ok"
+        registrar_traza(a["idServicio"], paso, f"{a.get('texto', '')} {ms} ms".strip(), res)
+    return r
+
+
 @app.activity_trigger(input_name="a")
 def reservar_puerto(a: dict):
-    return _adp().post("inventario/reservas", a)
+    return _llamar(a, "inventario", "inventario/reservas")
 
 
 @app.activity_trigger(input_name="a")
 def liberar_puerto(a: dict):
-    return _adp().post("inventario/liberaciones", a)
+    return _llamar(a, "inventario_libera", "inventario/liberaciones")
 
 
 @app.activity_trigger(input_name="a")
 def activar_oss(a: dict):
-    return _adp().post("oss/activaciones", a, modo=a.get("modoOss"))
+    return _llamar(a, "oss", "oss/activaciones", modo=a.get("modoOss"))
 
 
 @app.activity_trigger(input_name="a")
 def desactivar_oss(a: dict):
-    return _adp().post("oss/desactivaciones", a)
+    return _llamar(a, "oss_desactiva", "oss/desactivaciones")
 
 
 @app.activity_trigger(input_name="a")
 def registrar_cargo(a: dict):
-    return _adp().post("facturacion/cargos", a, idem=a["idOperacion"])
+    return _llamar(a, "facturacion", "facturacion/cargos", idem=a["idOperacion"])
 
 
 @app.activity_trigger(input_name="a")
 def notificar(a: dict):
-    return _adp().post("notificaciones/avisos", a)
+    return _llamar(a, "notificacion", "notificaciones/avisos")
 
 
 # 5) Guardar estado (Table Storage con ETag) y publicar el cambio en estado-servicio
@@ -132,6 +155,7 @@ def notificar(a: dict):
 @app.service_bus_topic_output(arg_name="out", topic_name="estado-servicio", connection="SB")
 def guardar_estado_act(e: dict, out: func.Out[str]):
     nuevo = guardar_estado(e)
+    registrar_traza(nuevo["idServicio"], "estado", f"{nuevo['estado']} {nuevo.get('motivo', '')}".strip())
     out.set(json.dumps({"idServicio": nuevo["idServicio"], "estado": nuevo["estado"]}))
     return nuevo["estado"]
 
@@ -141,3 +165,66 @@ def guardar_estado_act(e: dict, out: func.Out[str]):
 def api_estado(req: func.HttpRequest) -> func.HttpResponse:
     doc = leer_estado(req.route_params["idServicio"])
     return func.HttpResponse(json.dumps(doc or {}), status_code=200 if doc else 404, mimetype="application/json")
+
+
+# 7) Traza del recorrido para la consola de demo
+@app.route(route="traza/{idServicio}", methods=["GET"])
+def api_traza(req: func.HttpRequest) -> func.HttpResponse:
+    return func.HttpResponse(json.dumps(leer_traza(req.route_params["idServicio"])), mimetype="application/json")
+
+
+# 8) Salud de los servicios (sin portal: la consola la muestra sin iniciar sesión)
+@app.route(route="salud", methods=["GET"])
+@app.durable_client_input(client_name="client")
+async def api_salud(req: func.HttpRequest, client: df.DurableOrchestrationClient) -> func.HttpResponse:
+    import requests
+    from azure.identity import DefaultAzureCredential
+    from azure.servicebus import ServiceBusClient, ServiceBusSubQueue
+
+    salud = {}
+
+    def medir(nombre, fn):
+        t0 = time.perf_counter()
+        try:
+            extra = fn()
+            salud[nombre] = {"ok": True, "ms": round((time.perf_counter() - t0) * 1000), **(extra or {})}
+        except Exception as e:  # noqa: BLE001
+            salud[nombre] = {"ok": False, "error": str(e)[:120]}
+
+    def tablas():
+        leer_estado("salud")
+
+    def bus():
+        with ServiceBusClient(os.environ["SB__fullyQualifiedNamespace"], DefaultAzureCredential()) as sb:
+            with sb.get_subscription_receiver("alta-eventos", "orquestador", sub_queue=ServiceBusSubQueue.DEAD_LETTER) as rx:
+                return {"dlq": len(rx.peek_messages(max_message_count=50))}
+
+    def boveda():
+        _clave_aws()
+
+    def aws():
+        r = requests.get(f"{os.environ['AWS_API_URL']}/facturacion/cargos/salud", headers={"x-api-key": _clave_aws()}, timeout=5)
+        r.raise_for_status()
+
+    async def durable():
+        from datetime import datetime, timedelta, timezone
+
+        desde = datetime.now(timezone.utc) - timedelta(hours=2)
+        filas = await client.get_status_by(created_time_from=desde)
+        cuenta = {}
+        for f in filas:
+            k = f.runtime_status.name if f.runtime_status else "Desconocido"
+            cuenta[k] = cuenta.get(k, 0) + 1
+        return {"instancias": cuenta}
+
+    medir("tablas", tablas)
+    medir("serviceBus", bus)
+    medir("keyVault", boveda)
+    medir("awsApi", aws)
+    t0 = time.perf_counter()
+    try:
+        extra = await durable()
+        salud["durable"] = {"ok": True, "ms": round((time.perf_counter() - t0) * 1000), **extra}
+    except Exception as e:  # noqa: BLE001
+        salud["durable"] = {"ok": False, "error": str(e)[:120]}
+    return func.HttpResponse(json.dumps(salud), mimetype="application/json")

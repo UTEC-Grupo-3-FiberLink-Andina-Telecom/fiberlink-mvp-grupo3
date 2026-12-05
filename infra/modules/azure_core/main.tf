@@ -76,6 +76,12 @@ resource "azurerm_storage_table" "claves" {
   storage_account_name = azurerm_storage_account.st.name
 }
 
+# Traza del recorrido de cada alta (la lee la consola de demo)
+resource "azurerm_storage_table" "traza" {
+  name                 = "traza"
+  storage_account_name = azurerm_storage_account.st.name
+}
+
 resource "azurerm_storage_container" "deploy" {
   name               = "deploymentpackage"
   storage_account_id = azurerm_storage_account.st.id

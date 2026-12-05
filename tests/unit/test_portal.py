@@ -45,3 +45,19 @@ def test_reenvia_a_azure_con_clave(monkeypatch):
     r = m.handler(_ev("POST", "/api/contratos", {"idServicio": "DEMO-1", "idOperacion": "OP-DEMO-1"}), None)
     assert json.loads(r["body"])["codigo"] == 202
     assert vistos[0][0] == "https://az/api/contratos" and vistos[0][1]["x-functions-key"] == "secreto-az"
+
+
+def test_traza_y_salud_pasan_por_la_lambda(monkeypatch):
+    m = _modulo(monkeypatch)
+
+    def falso(metodo, url, cab, cuerpo=None, timeout=10):
+        if url.endswith("/salud"):
+            return 200, {"serviceBus": {"ok": True, "dlq": 0}}, 30
+        return 200, [{"paso": "ingesta"}], 15
+
+    monkeypatch.setattr(m, "_http", falso)
+    monkeypatch.setattr(m, "_metricas_lambdas", lambda: {"oss": {"invocaciones": 3, "errores": 0}})
+    traza = json.loads(m.handler(_ev("GET", "/api/traza/DEMO-1"), None)["body"])
+    assert traza["traza"][0]["paso"] == "ingesta"
+    salud = json.loads(m.handler(_ev("GET", "/api/salud"), None)["body"])
+    assert salud["azure"]["funcion"]["ok"] and salud["lambdas"]["oss"]["invocaciones"] == 3
