@@ -9,6 +9,6 @@ variable "src_root" {
 }
 
 variable "alert_email" {
-  description = "Correo para avisos SNS y presupuesto"
+  description = "Correos de alertas separados por coma"
   type        = string
 }

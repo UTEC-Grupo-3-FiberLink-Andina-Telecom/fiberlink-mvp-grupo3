@@ -32,10 +32,16 @@ resource "aws_sns_topic" "avisos" {
   name = "${var.prefijo}-avisos"
 }
 
+locals {
+  correos = [for c in split(",", var.alert_email) : trimspace(c) if trimspace(c) != ""]
+}
+
+# Cada integrante recibe un correo de AWS y debe confirmar la suscripción.
 resource "aws_sns_topic_subscription" "correo" {
+  for_each  = toset(local.correos)
   topic_arn = aws_sns_topic.avisos.arn
   protocol  = "email"
-  endpoint  = var.alert_email
+  endpoint  = each.value
 }
 
 data "aws_iam_policy_document" "asumir" {
@@ -217,6 +223,6 @@ resource "aws_budgets_budget" "mvp" {
     threshold                  = 80
     threshold_type             = "PERCENTAGE"
     notification_type          = "ACTUAL"
-    subscriber_email_addresses = [var.alert_email]
+    subscriber_email_addresses = local.correos
   }
 }

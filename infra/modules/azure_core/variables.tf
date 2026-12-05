@@ -25,7 +25,7 @@ variable "aws_api_key" {
 }
 
 variable "alert_email" {
-  description = "Correo de alertas"
+  description = "Correos de alertas separados por coma"
   type        = string
 }
 

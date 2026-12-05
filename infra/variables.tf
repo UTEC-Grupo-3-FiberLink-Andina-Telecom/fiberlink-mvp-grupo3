@@ -22,7 +22,7 @@ variable "aws_region" {
 }
 
 variable "alert_email" {
-  description = "Correo para presupuestos y avisos de la demo"
+  description = "Correos para presupuestos y avisos de la demo, separados por coma (los 6 integrantes del Grupo 3)"
   type        = string
 }
 

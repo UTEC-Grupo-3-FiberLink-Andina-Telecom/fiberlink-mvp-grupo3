@@ -145,6 +145,10 @@ resource "azurerm_application_insights" "ai" {
   tags                = var.tags
 }
 
+locals {
+  correos = [for c in split(",", var.alert_email) : trimspace(c) if trimspace(c) != ""]
+}
+
 # ---------- Secretos ----------
 resource "azurerm_key_vault" "kv" {
   name                       = "kv-fl-${var.sufijo}"
@@ -255,7 +259,7 @@ resource "azurerm_api_management" "apim" {
   resource_group_name = local.rg
   location            = local.loc
   publisher_name      = "FiberLink Grupo 3"
-  publisher_email     = var.alert_email
+  publisher_email     = local.correos[0]
   sku_name            = "Consumption_0"
   tags                = var.tags
 
@@ -368,6 +372,6 @@ resource "azurerm_consumption_budget_resource_group" "mvp" {
     enabled        = true
     threshold      = 80
     operator       = "GreaterThan"
-    contact_emails = [var.alert_email]
+    contact_emails = local.correos
   }
 }
