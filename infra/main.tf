@@ -1,5 +1,5 @@
 locals {
-  tags = { proyecto = "fiberlink", entorno = "mvp", owner = "grupo5" }
+  tags = { proyecto = "fiberlink", entorno = "mvp", owner = "grupo3" }
 }
 
 resource "random_string" "suf" {

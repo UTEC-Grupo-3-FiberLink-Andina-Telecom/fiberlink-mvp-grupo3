@@ -268,7 +268,7 @@ resource "azurerm_api_management" "apim" {
   name                = "apim-fl-${var.sufijo}"
   resource_group_name = local.rg
   location            = local.loc
-  publisher_name      = "FiberLink Grupo 5"
+  publisher_name      = "FiberLink Grupo 3"
   publisher_email     = var.alert_email
   sku_name            = "Consumption_0"
   tags                = var.tags

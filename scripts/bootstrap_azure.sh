@@ -6,7 +6,7 @@ set -euo pipefail
 : "${REPO:?Define REPO=owner/repo}"
 RG="${RG:-rg-prg-arq-multinube}"
 LOC=$(az group show -n "$RG" --query location -o tsv)
-SUF="spvh$RANDOM"; TAGS="proyecto=fiberlink entorno=mvp owner=grupo5"
+SUF="spvh$RANDOM"; TAGS="proyecto=fiberlink entorno=mvp owner=grupo3"
 
 # 1) Estado remoto de Terraform
 az storage account create -n "sttf${SUF}" -g "$RG" -l "$LOC" --sku Standard_LRS --tags $TAGS \

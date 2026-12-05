@@ -1,4 +1,4 @@
-# FiberLink · MVP multinube (Entregable 3 · Grupo 5)
+# FiberLink · MVP multinube (Entregable 3 · Grupo 3)
 
 MVP del **flujo crítico del caso Andina Telecom**: contrato → instalación → activación → **cobro único**.
 Es el C4 nivel 3 del contenedor «Orquestador del ciclo de vida» (Entregable 2 v17), desplegado en **Azure + AWS**,
