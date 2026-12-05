@@ -17,8 +17,13 @@ ST_ID=$(az storage account show -n "sttf${SUF}" -g "$RG" --query id -o tsv)
 az identity create -n id-gh-fiberlink-mvp -g "$RG" -l "$LOC" --tags $TAGS -o none
 CLIENT_ID=$(az identity show -n id-gh-fiberlink-mvp -g "$RG" --query clientId -o tsv)
 PRINCIPAL=$(az identity show -n id-gh-fiberlink-mvp -g "$RG" --query principalId -o tsv)
-for SUB in "repo:$REPO:pull_request" "repo:$REPO:ref:refs/heads/main" "repo:$REPO:environment:mvp"; do
-  NAME=$(echo "$SUB" | tr ':/' '--')
+# La org usa el formato inmutable del sujeto OIDC (repo:Owner@ownerId/repo@repoId:...): se registran ambos.
+OWNER_ID=$(curl -s "https://api.github.com/repos/$REPO" | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["owner"]["id"])')
+REPO_ID=$(curl -s "https://api.github.com/repos/$REPO" | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
+INM="repo:${REPO%%/*}@$OWNER_ID/${REPO#*/}@$REPO_ID"
+for SUB in "repo:$REPO:pull_request" "repo:$REPO:ref:refs/heads/main" "repo:$REPO:environment:mvp" \
+           "$INM:pull_request" "$INM:ref:refs/heads/main" "$INM:environment:mvp"; do
+  NAME=$(echo "$SUB" | tr ':/@' '---' | cut -c1-120)
   az identity federated-credential create -n "$NAME" --identity-name id-gh-fiberlink-mvp -g "$RG" \
     --issuer https://token.actions.githubusercontent.com --subject "$SUB" \
     --audiences api://AzureADTokenExchange -o none
