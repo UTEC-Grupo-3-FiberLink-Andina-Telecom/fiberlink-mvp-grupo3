@@ -52,7 +52,29 @@ Cliente de demo ──HTTPS+key──► API Management ──HTTPS·MI──►
 4. Push a `main` → `cd`: plan → aprobación → apply → despliegue de la Function App → e2e.
 5. Confirmar la suscripción de SNS que llega al correo de `ALERT_EMAIL`.
 
+## Prender y apagar el MVP
+
+Todo lo que cobra está en Terraform; lo que permite volver a desplegar (bootstrap) se crea una sola vez y **no se borra**.
+
+| Se conserva al apagar (costo ≈ 0) | Lo borra `destroy` y lo recrea `cd` |
+|---|---|
+| Cuenta de estado `sttfspvh25146` (contenedor `tfstate`) | Service Bus, Function App, Key Vault, Storage, App Insights, presupuesto (Azure) |
+| Identidades `id-gh-fiberlink-mvp` (pipeline, OIDC) e `id-fn-fiberlink-mvp` (Function) con sus roles | API Gateway, Lambdas, DynamoDB, SNS, presupuesto, consola de demo y tablero (AWS) |
+| Rol AWS `gh-fiberlink-mvp` y proveedor OIDC | |
+| Variables del repo y environment `mvp` | |
+
+**Apagar:** Actions → `destroy` → *Run workflow* → rama del despliegue → escribir `DESTRUIR` → aprobar `mvp`.
+
+**Prender:** Actions → `cd` → *Run workflow* → rama del despliegue → aprobar `mvp` dos veces (apply y deploy-y-e2e). Tarda ~11 min y termina con los 4 escenarios.
+
+- Las URLs cambian en cada encendido (sufijo aleatorio). El run `cd` las publica en su resumen: consola de demo, CloudWatch y Application Insights.
+- Los correos de `ALERT_EMAIL` reciben de nuevo la confirmación de SNS (y la verificación del presupuesto de AWS).
+- No cancelar un run a mitad de `plan`/`apply`: deja bloqueado el estado. Si pasa: `az storage blob lease break -c tfstate -b fiberlink-mvp.tfstate --account-name sttfspvh25146 --auth-mode key`.
+- Antes de exponer, ejecutar un escenario en la consola para calentar las funciones (arranque en frío).
+
 ## Escenarios de la demo
+
+Se ejecutan en la **consola de demo** (URL en el resumen del run `cd`) o con `pytest tests/e2e`.
 
 | # | Qué se envía | Resultado esperado |
 | --- | --- | --- |
