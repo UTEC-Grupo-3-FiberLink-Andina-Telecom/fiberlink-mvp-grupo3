@@ -1,0 +1,19 @@
+name: destroy
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: Escribe DESTRUIR para eliminar todo el MVP
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  destroy:
+    if: inputs.confirmar == 'DESTRUIR'
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      command: destroy
+      environment: mvp

@@ -1,0 +1,79 @@
+# FiberLink · MVP multinube (Entregable 3 · Grupo 5)
+
+MVP del **flujo crítico del caso Andina Telecom**: contrato → instalación → activación → **cobro único**.
+Es el C4 nivel 3 del contenedor «Orquestador del ciclo de vida» (Entregable 2 v17), desplegado en **Azure + AWS**,
+**100 % con Terraform** y **CI/CD en GitHub Actions con OIDC** (sin llaves guardadas).
+
+```
+Cliente de demo ──HTTPS+key──► API Management ──HTTPS·MI──► Service Bus (alta-eventos · duplicados · DLQ)
+                                                                  │ AMQP
+                     Function App «orquestador» (Flex Consumption · Python 3.11)
+                     ├─ receptor (trigger Service Bus) ─► Cosmos «claves» (consumidor idempotente)
+                     ├─ orquestador_alta (Durable · SAGA con compensación + temporizador)
+                     ├─ circuito_oss (Durable Entity · circuit breaker)
+                     ├─ actividades = adaptadores ──HTTPS + API key (Key Vault)──► AWS API Gateway REST
+                     │                                    ├─ Lambda inventario / oss (ok·rechaza·timeout)
+                     │                                    ├─ Lambda facturación ─► DynamoDB «cargos»
+                     │                                    └─ Lambda notificaciones ─► SNS (correo)
+                     ├─ guardar_estado ─► Cosmos «estado» (ETag) ─► publicador (change feed) ─► estado-servicio = outbox
+                     └─ api_estado (HTTP) ◄── APIM GET /estado/{id}  (lectura separada = CQRS)
+```
+
+## Patrones (requisito: mínimo 3)
+
+| Patrón | Dónde está |
+| --- | --- |
+| **EDA** | Topics de Service Bus `alta-eventos` y `estado-servicio` |
+| **SAGA orquestada con compensación** | `src/azure/orquestador/saga.py` |
+| **Resiliencia** | Reintento (Durable), circuit breaker (`circuito.py`), DLQ, temporizador |
+| Consumidor idempotente | Detección de duplicados del bus + `registrar_clave()` en Cosmos |
+| Transactional outbox | `publicador` lee el change feed de Cosmos |
+| CQRS (lectura) | `api_estado` detrás de API Management |
+
+## Estructura
+
+| Carpeta | Contenido |
+| --- | --- |
+| `infra/` | Terraform: raíz con `azure_core` y `aws_mocks` |
+| `policy/` | Políticas OPA/Conftest (etiquetas, región, SKUs, TLS, API key) y sus pruebas |
+| `src/azure/orquestador/` | Function App (Durable Functions, modelo Python v2) |
+| `src/aws/*` | Lambdas que simulan OSS, inventario, facturación y avisos |
+| `tests/unit/` | Pruebas de la saga, estados, adaptadores y circuit breaker (sin nube) |
+| `tests/e2e/` | Los 4 escenarios de la demo contra el MVP desplegado |
+| `.github/` | `ci`, `codeql`, `_terraform` (reutilizable), `cd`, `destroy` y acciones compuestas |
+| `scripts/` | Bootstrap único de estado remoto y OIDC |
+
+## Puesta en marcha
+
+1. **Bootstrap (una vez):** `REPO=<owner>/<repo> ./scripts/bootstrap_azure.sh` y `./scripts/bootstrap_aws.sh`.
+2. **Variables del repo** (Settings → Secrets and variables → Variables): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
+   `AZURE_SUBSCRIPTION_ID`, `TFSTATE_RG`, `TFSTATE_ACCOUNT`, `AWS_ROLE_ARN`, `AWS_REGION`, `ALERT_EMAIL`. No hay secretos.
+3. **Environment `mvp`** con revisor requerido; protección de `main` (PR + checks `lint-test`, `iac`, `analyze`).
+4. Push a `main` → `cd`: plan → aprobación → apply → despliegue de la Function App → e2e.
+5. Confirmar la suscripción de SNS que llega al correo de `ALERT_EMAIL`.
+
+## Escenarios de la demo
+
+| # | Qué se envía | Resultado esperado |
+| --- | --- | --- |
+| 1 | Contrato + instalación | `FACTURADO`, 1 cargo en DynamoDB |
+| 2 | El mismo contrato dos veces | Se descarta el duplicado; sigue 1 cargo |
+| 3 | `modoOss = rechaza` | Saga compensa (libera puerto); `FALLIDO`; 0 cargos |
+| 4 | `modoOss = timeout` | Reintentos → circuito abierto → `PENDIENTE_CONFIRMACION` + alerta; 0 cargos |
+
+Local: `pip install -r requirements-dev.txt -r src/azure/orquestador/requirements.txt && pytest tests/unit`.
+
+## Costo estimado por mes (a confirmar con las calculadoras)
+
+| Nube | Servicios | USD/mes |
+| --- | --- | --- |
+| Azure | Service Bus Standard (cargo base) | ≈ 10 |
+| Azure | APIM Consumption, Functions Flex, Cosmos serverless, Storage, Key Vault, App Insights | 0 a 3 |
+| AWS | API Gateway, Lambda, DynamoDB, SNS, CloudWatch | 0 a 2 |
+
+Presupuestos de USD 20 por nube con alerta al 80 % (Terraform). Al terminar: workflow `destroy` con `DESTRUIR`.
+
+## Brechas declaradas frente a producción
+
+VPN site-to-site IPsec (aquí HTTPS + API key), plan Premium con zonas (aquí Flex Consumption), multirregión,
+correlación de red en GCP y una identidad de solo lectura para los planes de PR.

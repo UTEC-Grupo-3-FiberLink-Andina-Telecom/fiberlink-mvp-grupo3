@@ -1,0 +1,44 @@
+name: ci
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt -r src/azure/orquestador/requirements.txt
+      - run: ruff check src tests
+      - run: pytest tests/unit -v --junitxml=reports/unit.xml --cov=src --cov-report=xml:reports/coverage.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-report
+          path: reports/
+
+  iac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-iac
+      - run: terraform -chdir=infra fmt -recursive -check
+      - run: terraform -chdir=infra init -backend=false -input=false && terraform -chdir=infra validate
+      - run: tflint --init && tflint --chdir=infra --recursive
+      - name: pruebas de las políticas OPA
+        run: conftest verify -p policy
+
+  plan:
+    needs: [lint-test, iac]
+    if: github.event_name == 'pull_request' && vars.AZURE_CLIENT_ID != ''
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      command: plan

@@ -1,0 +1,18 @@
+name: setup-iac
+description: Terraform, TFLint y Conftest con versiones fijadas
+runs:
+  using: composite
+  steps:
+    - uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.10.5
+        terraform_wrapper: false
+    - uses: terraform-linters/setup-tflint@v4
+      with:
+        tflint_version: v0.54.0
+    - name: Conftest
+      shell: bash
+      run: |
+        curl -sSL https://github.com/open-policy-agent/conftest/releases/download/v0.56.0/conftest_0.56.0_Linux_x86_64.tar.gz | tar xz conftest
+        sudo mv conftest /usr/local/bin/
+        conftest --version

@@ -1,0 +1,78 @@
+name: cd
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cd-mvp
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: vars.AZURE_CLIENT_ID != ''
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      command: plan
+
+  apply:
+    needs: plan
+    uses: ./.github/workflows/_terraform.yml
+    with:
+      command: apply
+      environment: mvp
+
+  deploy-y-e2e:
+    needs: apply
+    runs-on: ubuntu-latest
+    environment: mvp
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-iac
+      - uses: ./.github/actions/cloud-login
+      - name: Leer salidas de Terraform (las claves se enmascaran)
+        id: out
+        run: |
+          terraform -chdir=infra init -input=false \
+            -backend-config="resource_group_name=${{ vars.TFSTATE_RG }}" \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_ACCOUNT }}" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=fiberlink-mvp.tfstate" >/dev/null
+          APIM_KEY=$(terraform -chdir=infra output -raw apim_subscription_key); echo "::add-mask::$APIM_KEY"
+          AWS_KEY=$(terraform -chdir=infra output -raw aws_api_key); echo "::add-mask::$AWS_KEY"
+          {
+            echo "FUNC=$(terraform -chdir=infra output -raw function_app_name)"
+            echo "APIM_URL=$(terraform -chdir=infra output -raw apim_gateway_url)"
+            echo "AWS_API_URL=$(terraform -chdir=infra output -raw aws_api_url)"
+            echo "APIM_KEY=$APIM_KEY"
+            echo "AWS_API_KEY=$AWS_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Desplegar la Function App (Flex Consumption)
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.FUNC }}
+          package: src/azure/orquestador
+          sku: flexconsumption
+          remote-build: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt
+      - name: Escenarios de la demo (e2e)
+        run: pytest tests/e2e -v --junitxml=reports/e2e.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report
+          path: reports/

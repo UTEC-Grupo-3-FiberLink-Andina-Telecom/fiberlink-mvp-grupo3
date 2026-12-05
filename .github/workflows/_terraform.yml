@@ -1,0 +1,54 @@
+name: _terraform
+on:
+  workflow_call:
+    inputs:
+      command:
+        type: string
+        required: true
+      environment:
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  tf:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-iac
+      - uses: ./.github/actions/cloud-login
+      - name: terraform init
+        run: |
+          terraform -chdir=infra init -input=false \
+            -backend-config="resource_group_name=${{ vars.TFSTATE_RG }}" \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_ACCOUNT }}" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=fiberlink-mvp.tfstate"
+      - name: plan + políticas OPA
+        if: inputs.command == 'plan'
+        run: |
+          terraform -chdir=infra plan -input=false -out=tfplan
+          terraform -chdir=infra show -json tfplan > plan.json
+          conftest test plan.json -p policy --output github
+          echo '### Plan de Terraform' >> "$GITHUB_STEP_SUMMARY"
+          terraform -chdir=infra show -no-color tfplan | grep -E '^Plan:|will be (created|destroyed|updated)' | head -80 >> "$GITHUB_STEP_SUMMARY"
+      - name: apply
+        if: inputs.command == 'apply'
+        run: terraform -chdir=infra apply -input=false -auto-approve
+      - name: destroy
+        if: inputs.command == 'destroy'
+        run: terraform -chdir=infra destroy -input=false -auto-approve
