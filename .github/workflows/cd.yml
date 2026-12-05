@@ -71,6 +71,15 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Escenarios de la demo (e2e)
         run: pytest tests/e2e -v --junitxml=reports/e2e.xml
+      - name: Enlaces de la demo en el resumen del run
+        if: always()
+        run: |
+          {
+            echo "### MVP desplegado"
+            echo "- Consola de demo: $(terraform -chdir=infra output -raw consola_demo_url)"
+            echo "- CloudWatch: $(terraform -chdir=infra output -raw cloudwatch_dashboard_url)"
+            echo "- Application Insights: $(terraform -chdir=infra output -raw appinsights_url)"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

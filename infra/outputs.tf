@@ -19,3 +19,16 @@ output "aws_api_key" {
   value     = module.aws_mocks.api_key
   sensitive = true
 }
+
+output "consola_demo_url" {
+  description = "URL de la consola de demo del MVP"
+  value       = module.aws_portal.url
+}
+
+output "cloudwatch_dashboard_url" {
+  value = module.aws_portal.dashboard_url
+}
+
+output "appinsights_url" {
+  value = module.azure_core.appinsights_portal_url
+}

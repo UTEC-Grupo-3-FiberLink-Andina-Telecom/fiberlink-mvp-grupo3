@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FiberLink · Consola del MVP</title>
+<style>
+  :root{--fondo:#f5f7fb;--tarjeta:#fff;--texto:#1b2433;--suave:#5b6778;--linea:#d9e0ea;--azure:#0b6cbd;--aws:#d4760a;--ok:#1f8a4c;--mal:#c0392b;--alerta:#c98a00;--activo:#e8f1fb}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--fondo);color:var(--texto)}
+  header{padding:18px 24px;background:#14213d;color:#fff;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  header h1{margin:0;font-size:21px} header p{margin:2px 0 0;color:#c9d3e3;font-size:13px}
+  .chip{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}
+  .az{background:#e3effa;color:var(--azure)} .aw{background:#fdf0e1;color:var(--aws)}
+  main{max-width:1280px;margin:0 auto;padding:16px;display:grid;grid-template-columns:300px 1fr;gap:16px}
+  .card{background:var(--tarjeta);border:1px solid var(--linea);border-radius:10px;padding:14px}
+  h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--suave);margin:0 0 10px}
+  .cadena{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .eslabon{padding:6px 12px;border-radius:6px;background:#eef1f6;color:#8a95a6;font-weight:600;font-size:13px}
+  .eslabon.mvp{background:#14213d;color:#fff}
+  .esc{border:1px solid var(--linea);border-radius:8px;padding:10px;margin-bottom:8px;cursor:pointer;background:#fff}
+  .esc:hover{border-color:var(--azure)} .esc.sel{border-color:var(--azure);box-shadow:0 0 0 2px #cfe2f6}
+  .esc b{display:block} .esc small{color:var(--suave)}
+  button{width:100%;padding:11px;border:0;border-radius:8px;background:var(--azure);color:#fff;font-weight:600;font-size:15px;cursor:pointer}
+  button:disabled{background:#9db3c9;cursor:wait}
+  .lanes{display:grid;grid-template-columns:1fr 2.2fr 1.6fr;gap:10px}
+  .lane{border-radius:8px;padding:10px;min-height:250px}
+  .lane h3{margin:0 0 8px;font-size:13px}
+  .l-web{background:#fdf6ee} .l-az{background:#eef5fc} .l-aws{background:#fdf6ee}
+  .nodo{background:#fff;border:2px solid var(--linea);border-radius:8px;padding:7px 9px;margin-bottom:7px;font-size:13px;transition:all .3s}
+  .nodo small{display:block;color:var(--suave);font-size:11px}
+  .nodo.on{border-color:var(--azure);background:var(--activo)} .l-aws .nodo.on,.l-web .nodo.on{border-color:var(--aws);background:#fff3e3}
+  .nodo.ok{border-color:var(--ok);background:#e9f7ef} .nodo.mal{border-color:var(--mal);background:#fdecea} .nodo.alerta{border-color:var(--alerta);background:#fff7df}
+  .pasos{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+  .paso{flex:1;min-width:120px;text-align:center;padding:8px 6px;border-radius:6px;background:#eef1f6;color:#8a95a6;font-weight:600;font-size:12px}
+  .paso.hecho{background:#d9efe2;color:var(--ok)} .paso.actual{background:var(--azure);color:#fff}
+  .paso.malo{background:#fbd9d5;color:var(--mal)} .paso.pend{background:#fde9b5;color:#7a5600}
+  .der{display:grid;gap:16px}
+  .fila{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .num{font-size:34px;font-weight:700}
+  .veredicto{font-size:16px;font-weight:700;margin-top:6px}
+  .bitacora{font:12.5px/1.5 Consolas,monospace;max-height:220px;overflow:auto;background:#0f172a;color:#d6e2f5;border-radius:8px;padding:10px}
+  .bitacora .t{color:#7f8ea8} .bitacora .e{color:#7ee2a8} .bitacora .x{color:#ff9a8f}
+  a{color:var(--azure)} .obs a{display:block;margin:4px 0}
+  @media (max-width:900px){main{grid-template-columns:1fr}.lanes,.fila{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>FiberLink Andina Telecom · MVP «alta sin cobro doble»</h1>
+  <p>Grupo 3 · Orquestador del ciclo de vida (C4 nivel 3) · <span class="chip az">Azure: núcleo</span> <span class="chip aw">AWS: canal web y sistemas simulados</span></p></div>
+  <div id="idserv" style="font-family:Consolas,monospace;font-size:13px;color:#c9d3e3"></div>
+</header>
+<main>
+  <section class="card cadena">
+    <h2 style="margin:0 10px 0 0">Cadena de valor cubierta</h2>
+    <span class="eslabon">Captación</span>
+    <span class="eslabon mvp">Contratación</span><span class="eslabon mvp">Instalación</span>
+    <span class="eslabon mvp">Activación</span><span class="eslabon mvp">Facturación (cobro único)</span>
+    <span class="eslabon">Operación de red</span><span class="eslabon">Soporte</span>
+  </section>
+
+  <aside class="card">
+    <h2>Escenarios validados</h2>
+    <div class="esc sel" data-esc="feliz"><b>1 · Alta completa</b><small>Contrato → instalación → activación → 1 cargo</small></div>
+    <div class="esc" data-esc="repetido"><b>2 · Evento repetido</b><small>El contrato llega 2 veces: no cobra dos veces</small></div>
+    <div class="esc" data-esc="rechaza"><b>3 · OSS rechaza</b><small>SAGA compensa: libera puerto, 0 cargos</small></div>
+    <div class="esc" data-esc="timeout"><b>4 · OSS no responde</b><small>Circuit breaker: pendiente + alerta, 0 cargos. Abre el circuito 60 s: espera 1 min antes de otro escenario</small></div>
+    <button id="correr">Ejecutar escenario</button>
+    <p style="font-size:12px;color:var(--suave);margin:10px 0 0">La consola llama a la ingesta en Azure desde AWS. Las claves viven solo en la Lambda; el navegador no las ve.</p>
+  </aside>
+
+  <div class="der">
+    <section class="card">
+      <h2>Recorrido del alta</h2>
+      <div class="lanes">
+        <div class="lane l-web"><h3 style="color:var(--aws)">Canal web · AWS</h3>
+          <div class="nodo" id="n-web">Consola de demo<small>Lambda + API Gateway HTTP</small></div></div>
+        <div class="lane l-az"><h3 style="color:var(--azure)">Núcleo · Azure</h3>
+          <div class="nodo" id="n-ing">Ingesta HTTP<small>Function · MessageId = idOperacion</small></div>
+          <div class="nodo" id="n-bus">Service Bus «alta-eventos»<small>Detección de duplicados · DLQ</small></div>
+          <div class="nodo" id="n-rec">Receptor idempotente<small>Clave única por operación</small></div>
+          <div class="nodo" id="n-orq">Orquestador SAGA<small>Durable Functions · temporizador · circuit breaker</small></div>
+          <div class="nodo" id="n-est">Estado del servicio<small>Table Storage (ETag) · API de lectura (CQRS)</small></div></div>
+        <div class="lane l-aws"><h3 style="color:var(--aws)">Sistemas simulados · AWS</h3>
+          <div class="nodo" id="n-inv">Inventario de red<small>Reserva / libera puerto</small></div>
+          <div class="nodo" id="n-oss">OSS de activación<small>Activa el servicio</small></div>
+          <div class="nodo" id="n-fac">Facturación<small>Un cargo por Idempotency-Key</small></div>
+          <div class="nodo" id="n-not">Notificaciones<small>SNS · correo al cliente / alerta</small></div></div>
+      </div>
+      <div class="pasos">
+        <div class="paso" id="p-CONTRATADO">CONTRATADO</div><div class="paso" id="p-EN_ACTIVACION">EN ACTIVACIÓN</div>
+        <div class="paso" id="p-ACTIVO">ACTIVO</div><div class="paso" id="p-FACTURADO">FACTURADO</div>
+        <div class="paso" id="p-PENDIENTE_CONFIRMACION">PENDIENTE</div><div class="paso" id="p-EN_COMPENSACION">COMPENSANDO</div><div class="paso" id="p-FALLIDO">FALLIDO</div>
+      </div>
+    </section>
+
+    <div class="fila">
+      <section class="card"><h2>Resultado</h2>
+        <div>Cargos en facturación</div><div class="num" id="cargos">–</div>
+        <div id="esperado" style="color:var(--suave)">Elige un escenario y ejecútalo.</div>
+        <div class="veredicto" id="veredicto"></div></section>
+      <section class="card obs"><h2>Observabilidad</h2>
+        <div id="lat" style="font-size:13px;color:var(--suave)">Latencia AWS → Azure: –</div>
+        <a href="__APPI_URL__" target="_blank" rel="noopener">Application Insights · mapa de aplicación y trazas (Azure)</a>
+        <a href="__CW_URL__" target="_blank" rel="noopener">CloudWatch · tablero de Lambdas y API (AWS)</a>
+        <a href="https://github.com/UTEC-Grupo-3-FiberLink-Andina-Telecom/fiberlink-mvp-grupo3/actions/workflows/cd.yml" target="_blank" rel="noopener">GitHub Actions · pipeline cd y pruebas e2e</a></section>
+    </div>
+
+    <section class="card"><h2>Bitácora</h2><div class="bitacora" id="log"></div></section>
+  </div>
+</main>
+<script>
+const ESC = {
+  feliz:    {fin:["FACTURADO"], cargos:1, txt:"Esperado: FACTURADO con 1 cargo"},
+  repetido: {fin:["FACTURADO"], cargos:1, txt:"Esperado: FACTURADO con 1 cargo aunque el contrato llegó 2 veces"},
+  rechaza:  {fin:["FALLIDO"], cargos:0, txt:"Esperado: FALLIDO (compensado) con 0 cargos", modo:"rechaza"},
+  timeout:  {fin:["PENDIENTE_CONFIRMACION"], cargos:0, txt:"Esperado: PENDIENTE de confirmación con 0 cargos", modo:"timeout"}
+};
+const NODOS = {
+  CONTRATADO:["n-web","n-ing","n-bus","n-rec","n-orq","n-est"],
+  EN_ACTIVACION:["n-orq","n-inv","n-oss","n-est"], ACTIVO:["n-orq","n-oss","n-est"],
+  FACTURADO:["n-orq","n-fac","n-not","n-est"], PENDIENTE_CONFIRMACION:["n-orq","n-oss","n-not","n-est"],
+  EN_COMPENSACION:["n-orq","n-inv","n-est"], FALLIDO:["n-orq","n-est"]
+};
+let sel = "feliz";
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+document.querySelectorAll(".esc").forEach(e => e.onclick = () => {
+  document.querySelectorAll(".esc").forEach(x => x.classList.remove("sel")); e.classList.add("sel"); sel = e.dataset.esc;
+});
+function log(txt, cls){ const h = new Date().toLocaleTimeString(); $("log").innerHTML += `<div><span class="t">${h}</span> <span class="${cls||""}">${txt}</span></div>`; $("log").scrollTop = 1e9; }
+function limpiar(){
+  document.querySelectorAll(".nodo").forEach(n => n.className = "nodo");
+  document.querySelectorAll(".paso").forEach(p => p.className = "paso");
+  $("cargos").textContent = "–"; $("veredicto").textContent = ""; $("log").innerHTML = "";
+}
+function pintar(estado, visto){
+  document.querySelectorAll(".nodo").forEach(n => n.classList.remove("on"));
+  (NODOS[estado]||[]).forEach(id => $(id).classList.add("on"));
+  visto.forEach(e => $("p-"+e) && $("p-"+e).classList.add("hecho"));
+  const p = $("p-"+estado); if (p){ p.classList.remove("hecho"); p.classList.add(estado==="FALLIDO"||estado==="EN_COMPENSACION"?"malo":estado==="PENDIENTE_CONFIRMACION"?"pend":"actual"); }
+  if (estado==="FACTURADO"){ $("n-fac").classList.add("ok"); $("n-oss").classList.add("ok"); $("n-inv").classList.add("ok"); }
+  if (estado==="EN_COMPENSACION"||estado==="FALLIDO"){ $("n-oss").classList.add("mal"); $("n-inv").classList.add("alerta"); }
+  if (estado==="PENDIENTE_CONFIRMACION"){ $("n-oss").classList.add("alerta"); $("n-not").classList.add("alerta"); }
+}
+async function api(metodo, ruta, cuerpo){
+  const r = await fetch(ruta, {method:metodo, headers:{"content-type":"application/json"}, body: cuerpo?JSON.stringify(cuerpo):undefined});
+  return r.json();
+}
+async function evento(tipo, cuerpo){
+  $("n-web").classList.add("on");
+  const r = await api("POST", "/api/"+tipo, cuerpo);
+  log(`POST ${tipo} → Azure ${r.codigo} en ${r.ms} ms`, r.codigo===202?"e":"x");
+  $("lat").textContent = `Latencia AWS → Azure (ingesta): ${r.ms} ms`;
+  return r;
+}
+$("correr").onclick = async () => {
+  const e = ESC[sel]; limpiar(); $("correr").disabled = true;
+  const id = "DEMO-" + Math.random().toString(36).slice(2,8).toUpperCase();
+  $("idserv").textContent = "idServicio: " + id; $("esperado").textContent = e.txt;
+  const alta = {idServicio:id, idOperacion:"OP-"+id, plan:"Hogar 600 Mbps"};
+  if (e.modo){ alta.modoOss = e.modo; }
+  try {
+    log(`Escenario «${sel}» · ${id}`);
+    await evento("contratos", alta);
+    if (sel==="repetido"){ await evento("contratos", alta); log("Mismo idOperacion: el bus y el receptor descartan el duplicado", "e"); }
+    let visto = [], estado = null, ultimo = null, instalado = false, t0 = Date.now();
+    while (Date.now() - t0 < 240000){
+      const r = await api("GET", "/api/estado/" + id);
+      estado = r.estado && r.estado.estado;
+      if (estado && estado !== ultimo){
+        log(`Estado → ${estado}${r.estado.motivo?" ("+r.estado.motivo+")":""}`, estado==="FALLIDO"?"x":"e");
+        if (ultimo) visto.push(ultimo); ultimo = estado; pintar(estado, visto);
+      }
+      if (r.cargos !== null && r.cargos !== undefined) $("cargos").textContent = r.cargos;
+      if (estado === "CONTRATADO" && !instalado){ await sleep(3000); log("Técnico registra la instalación"); await evento("instalaciones", {idServicio:id, idOperacion:"INST-"+id}); instalado = true; }
+      if (e.fin.includes(estado)){
+        await sleep(1500); const f = await api("GET", "/api/estado/" + id); $("cargos").textContent = f.cargos;
+        const bien = f.cargos === e.cargos;
+        $("veredicto").innerHTML = bien ? `<span style="color:var(--ok)">✓ Cumple: ${estado} con ${f.cargos} cargo(s)</span>` : `<span style="color:var(--mal)">✗ No cumple: ${f.cargos} cargo(s)</span>`;
+        log(`Fin: ${estado} · cargos = ${f.cargos}`, bien?"e":"x"); break;
+      }
+      await sleep(2000);
+    }
+    if (!e.fin.includes(estado)) log("Tiempo agotado esperando el estado final", "x");
+  } catch (err) { log("Error: " + err, "x"); }
+  $("correr").disabled = false;
+};
+</script>
+</body>
+</html>

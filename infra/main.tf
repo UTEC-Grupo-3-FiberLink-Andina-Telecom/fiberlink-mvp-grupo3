@@ -27,3 +27,15 @@ module "azure_core" {
   fn_identity_name  = var.fn_identity_name
   tags              = local.tags
 }
+
+# Canal web de la demo en AWS: consola que llama a la ingesta de Azure (+ tablero de CloudWatch)
+module "aws_portal" {
+  source    = "./modules/aws_portal"
+  prefijo   = "fiberlink-${random_string.suf.result}"
+  src_root  = "${path.root}/../src/aws"
+  azure_url = module.azure_core.apim_gateway_url
+  azure_key = module.azure_core.apim_subscription_key
+  mocks_url = module.aws_mocks.api_url
+  mocks_key = module.aws_mocks.api_key
+  appi_url  = module.azure_core.appinsights_portal_url
+}
