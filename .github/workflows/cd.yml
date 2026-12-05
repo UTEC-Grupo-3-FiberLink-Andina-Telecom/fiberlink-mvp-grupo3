@@ -38,7 +38,7 @@ jobs:
       AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
       AWS_REGION: ${{ vars.AWS_REGION }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-iac
       - uses: ./.github/actions/cloud-login
       - name: Leer salidas de Terraform (las claves se enmascaran)
