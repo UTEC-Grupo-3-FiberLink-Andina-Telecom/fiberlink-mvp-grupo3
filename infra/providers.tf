@@ -15,8 +15,9 @@ provider "azurerm" {
       purge_soft_delete_on_destroy = true
     }
   }
-  use_oidc        = true
-  subscription_id = var.subscription_id
+  use_oidc                        = true
+  subscription_id                 = var.subscription_id
+  resource_provider_registrations = "none" # la cuenta del curso no puede registrar proveedores
 }
 
 provider "aws" {

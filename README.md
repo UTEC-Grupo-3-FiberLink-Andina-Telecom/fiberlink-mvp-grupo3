@@ -45,7 +45,7 @@ Cliente de demo ──HTTPS+key──► API Management ──HTTPS·MI──►
 
 ## Puesta en marcha
 
-1. **Bootstrap (una vez):** `REPO=<owner>/<repo> ./scripts/bootstrap_azure.sh` y `./scripts/bootstrap_aws.sh`.
+1. **Bootstrap (una vez, en Azure Cloud Shell):** `REPO=<owner>/<repo> RG=rg-prg-arq-multinube ./scripts/bootstrap_azure.sh` (identidad administrada con credenciales federadas; basta con permisos sobre el resource group) y `./scripts/bootstrap_aws.sh`.
 2. **Variables del repo** (Settings → Secrets and variables → Variables): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID`, `TFSTATE_RG`, `TFSTATE_ACCOUNT`, `AWS_ROLE_ARN`, `AWS_REGION`, `ALERT_EMAIL`. No hay secretos.
 3. **Environment `mvp`** con revisor requerido; protección de `main` (PR + checks `lint-test`, `iac`, `analyze`).

@@ -1,34 +1,47 @@
 #!/usr/bin/env bash
-# Bootstrap ÚNICO (manual): estado remoto, resource group y federación OIDC GitHub -> Azure.
-# Uso: az login && REPO=<owner>/<repo> ./scripts/bootstrap_azure.sh
+# Bootstrap ÚNICO en Azure Cloud Shell. Funciona con permisos solo de resource group (cuenta invitada del curso):
+# estado remoto + identidad administrada con credenciales federadas para GitHub (OIDC, sin llaves).
+# Uso: REPO=<owner>/<repo> RG=rg-prg-arq-multinube ./scripts/bootstrap_azure.sh
 set -euo pipefail
 : "${REPO:?Define REPO=owner/repo}"
-LOC=eastus2; SUF="spvh$RANDOM"; TAGS="proyecto=fiberlink entorno=mvp owner=grupo5"
-az group create -n rg-fiberlink-tfstate -l $LOC --tags $TAGS -o none
-az storage account create -n "sttf${SUF}" -g rg-fiberlink-tfstate -l $LOC --sku Standard_LRS \
-  --min-tls-version TLS1_2 --allow-blob-public-access false -o none
-az storage container create -n tfstate --account-name "sttf${SUF}" --auth-mode login -o none
-az group create -n rg-fiberlink-mvp -l $LOC --tags $TAGS -o none
+RG="${RG:-rg-prg-arq-multinube}"
+LOC=$(az group show -n "$RG" --query location -o tsv)
+SUF="spvh$RANDOM"; TAGS="proyecto=fiberlink entorno=mvp owner=grupo5"
 
-APP_ID=$(az ad app create --display-name gh-fiberlink-mvp --query appId -o tsv)
-az ad sp create --id "$APP_ID" -o none || true
+# 1) Estado remoto de Terraform
+az storage account create -n "sttf${SUF}" -g "$RG" -l "$LOC" --sku Standard_LRS --tags $TAGS \
+  --min-tls-version TLS1_2 --allow-blob-public-access false -o none
+ST_ID=$(az storage account show -n "sttf${SUF}" -g "$RG" --query id -o tsv)
+
+# 2) Identidad administrada para GitHub Actions (no requiere permisos en Entra ID)
+az identity create -n id-gh-fiberlink-mvp -g "$RG" -l "$LOC" --tags $TAGS -o none
+CLIENT_ID=$(az identity show -n id-gh-fiberlink-mvp -g "$RG" --query clientId -o tsv)
+PRINCIPAL=$(az identity show -n id-gh-fiberlink-mvp -g "$RG" --query principalId -o tsv)
 for SUB in "repo:$REPO:pull_request" "repo:$REPO:ref:refs/heads/main" "repo:$REPO:environment:mvp"; do
   NAME=$(echo "$SUB" | tr ':/' '--')
-  az ad app federated-credential create --id "$APP_ID" --parameters \
-    "{\"name\":\"$NAME\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"$SUB\",\"audiences\":[\"api://AzureADTokenExchange\"]}" -o none
+  az identity federated-credential create -n "$NAME" --identity-name id-gh-fiberlink-mvp -g "$RG" \
+    --issuer https://token.actions.githubusercontent.com --subject "$SUB" \
+    --audiences api://AzureADTokenExchange -o none
 done
-SUBS=$(az account show --query id -o tsv); TENANT=$(az account show --query tenantId -o tsv)
-RG=/subscriptions/$SUBS/resourceGroups/rg-fiberlink-mvp
-az role assignment create --assignee "$APP_ID" --role Contributor --scope "$RG" -o none
-az role assignment create --assignee "$APP_ID" --role "Role Based Access Control Administrator" --scope "$RG" -o none
-az role assignment create --assignee "$APP_ID" --role "Storage Blob Data Contributor" \
-  --scope "$(az storage account show -n "sttf${SUF}" -g rg-fiberlink-tfstate --query id -o tsv)" -o none
-# Para el presupuesto del resource group
-az role assignment create --assignee "$APP_ID" --role "Cost Management Contributor" --scope "$RG" -o none
+
+# 3) Roles solo sobre el resource group (mínimo privilegio)
+sleep 20
+RG_ID=$(az group show -n "$RG" --query id -o tsv)
+for ROLE in "Contributor" "Role Based Access Control Administrator" "Cost Management Contributor"; do
+  az role assignment create --assignee-object-id "$PRINCIPAL" --assignee-principal-type ServicePrincipal \
+    --role "$ROLE" --scope "$RG_ID" -o none
+done
+az role assignment create --assignee-object-id "$PRINCIPAL" --assignee-principal-type ServicePrincipal \
+  --role "Storage Blob Data Contributor" --scope "$ST_ID" -o none
+# Para escribir el estado con identidad
+ME=$(az ad signed-in-user show --query id -o tsv 2>/dev/null || true)
+[ -n "$ME" ] && az role assignment create --assignee-object-id "$ME" --assignee-principal-type User \
+  --role "Storage Blob Data Contributor" --scope "$ST_ID" -o none || true
+az storage container create -n tfstate --account-name "sttf${SUF}" --auth-mode key -o none
 
 echo "Variables del repo (no son secretos):"
-echo "  AZURE_CLIENT_ID=$APP_ID"
-echo "  AZURE_TENANT_ID=$TENANT"
-echo "  AZURE_SUBSCRIPTION_ID=$SUBS"
-echo "  TFSTATE_RG=rg-fiberlink-tfstate"
+echo "  AZURE_CLIENT_ID=$CLIENT_ID"
+echo "  AZURE_TENANT_ID=$(az account show --query tenantId -o tsv)"
+echo "  AZURE_SUBSCRIPTION_ID=$(az account show --query id -o tsv)"
+echo "  TFSTATE_RG=$RG"
 echo "  TFSTATE_ACCOUNT=sttf${SUF}"

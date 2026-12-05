@@ -4,9 +4,9 @@ variable "subscription_id" {
 }
 
 variable "resource_group_name" {
-  description = "Resource group creado en el bootstrap (los permisos de OIDC se limitan a él)"
+  description = "Resource group asignado por el curso (los permisos de OIDC se limitan a él)"
   type        = string
-  default     = "rg-fiberlink-mvp"
+  default     = "rg-prg-arq-multinube"
 }
 
 variable "location" {
