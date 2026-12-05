@@ -1,5 +1,10 @@
 # FiberLink · MVP multinube (Entregable 3 · Grupo 3)
 
+> **Rama `ideal-cosmos-apim`: versión objetivo, no desplegada.** Usa API Management como API Gateway y Cosmos DB
+> (estado, claves y outbox por change feed). Requiere registrar `Microsoft.DocumentDB` y `Microsoft.ApiManagement`
+> en la suscripción. Lo desplegado está en `main`. Para usar esta rama: registrar los proveedores, apagar `main`
+> (`destroy`) y lanzar `cd` desde esta rama (comparten el mismo estado de Terraform).
+
 MVP del **flujo crítico del caso Andina Telecom**: contrato → instalación → activación → **cobro único**.
 Es el C4 nivel 3 del contenedor «Orquestador del ciclo de vida» (Entregable 2 v17), desplegado en **Azure + AWS**,
 **100 % con Terraform** y **CI/CD en GitHub Actions con OIDC** (sin llaves guardadas).
