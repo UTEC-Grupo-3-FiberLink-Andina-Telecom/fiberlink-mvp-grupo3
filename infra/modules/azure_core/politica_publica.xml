@@ -3,7 +3,7 @@
     <base />
     <rate-limit calls="60" renewal-period="60" />
     <set-variable name="op" value="@((string)context.Request.Body.As<JObject>(preserveContent: true)["idOperacion"])" />
-    <authentication-managed-identity resource="https://servicebus.azure.net" />
+    <authentication-managed-identity resource="https://servicebus.azure.net" client-id="${client_id}" />
     <set-header name="BrokerProperties" exists-action="override">
       <value>@("{\"MessageId\":\"" + (string)context.Variables["op"] + "\",\"Label\":\"${etiqueta}\"}")</value>
     </set-header>

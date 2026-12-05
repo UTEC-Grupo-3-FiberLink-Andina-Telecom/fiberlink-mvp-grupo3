@@ -158,15 +158,18 @@ resource "azurerm_key_vault" "kv" {
   tags                       = var.tags
 }
 
-resource "azurerm_role_assignment" "kv_pipeline" {
-  scope                = azurerm_key_vault.kv.id
-  role_definition_name = "Key Vault Secrets Officer"
-  principal_id         = data.azurerm_client_config.actual.object_id
+# Los roles de datos se asignan una vez en el bootstrap (scripts/bootstrap_azure.sh):
+# la cuenta del curso no puede delegar «RBAC Administrator» al pipeline (condición ABAC).
+# Pipeline: Key Vault Secrets Officer en el RG. Function y APIM: identidad
+# id-fn-fiberlink-mvp con SB Sender/Receiver, KV Secrets User y Storage Blob/Queue/Table.
+data "azurerm_user_assigned_identity" "fn" {
+  name                = var.fn_identity_name
+  resource_group_name = local.rg
 }
 
 resource "time_sleep" "rbac" {
-  depends_on      = [azurerm_role_assignment.kv_pipeline]
-  create_duration = "60s"
+  depends_on      = [azurerm_key_vault.kv]
+  create_duration = "30s"
 }
 
 resource "azurerm_key_vault_secret" "aws_key" {
@@ -202,7 +205,8 @@ resource "azurerm_function_app_flex_consumption" "fn" {
   tags                        = var.tags
 
   identity {
-    type = "SystemAssigned"
+    type         = "UserAssigned"
+    identity_ids = [data.azurerm_user_assigned_identity.fn.id]
   }
 
   site_config {
@@ -211,11 +215,17 @@ resource "azurerm_function_app_flex_consumption" "fn" {
 
   app_settings = {
     SB__fullyQualifiedNamespace = "${azurerm_servicebus_namespace.sb.name}.servicebus.windows.net"
+    SB__credential              = "managedidentity"
+    SB__clientId                = data.azurerm_user_assigned_identity.fn.client_id
     COSMOS__accountEndpoint     = azurerm_cosmosdb_account.cos.endpoint
+    COSMOS__credential          = "managedidentity"
+    COSMOS__clientId            = data.azurerm_user_assigned_identity.fn.client_id
+    AZURE_CLIENT_ID             = data.azurerm_user_assigned_identity.fn.client_id
     COSMOS_ENDPOINT             = azurerm_cosmosdb_account.cos.endpoint
     COSMOS_DB                   = azurerm_cosmosdb_sql_database.db.name
     AWS_API_URL                 = var.aws_api_url
-    AWS_API_KEY                 = "@Microsoft.KeyVault(SecretUri=${azurerm_key_vault_secret.aws_key.versionless_id})"
+    KV_URI                      = azurerm_key_vault.kv.vault_uri
+    AWS_API_KEY_SECRET          = azurerm_key_vault_secret.aws_key.name
     PLAZO_INSTALACION_SEG       = tostring(var.plazo_instalacion)
     CB_UMBRAL_FALLAS            = "1"
     CB_ABIERTO_SEG              = "60"
@@ -223,31 +233,7 @@ resource "azurerm_function_app_flex_consumption" "fn" {
 }
 
 locals {
-  fn_principal = azurerm_function_app_flex_consumption.fn.identity[0].principal_id
-}
-
-resource "azurerm_role_assignment" "fn_sb_recv" {
-  scope                = azurerm_servicebus_namespace.sb.id
-  role_definition_name = "Azure Service Bus Data Receiver"
-  principal_id         = local.fn_principal
-}
-
-resource "azurerm_role_assignment" "fn_sb_send" {
-  scope                = azurerm_servicebus_namespace.sb.id
-  role_definition_name = "Azure Service Bus Data Sender"
-  principal_id         = local.fn_principal
-}
-
-resource "azurerm_role_assignment" "fn_kv" {
-  scope                = azurerm_key_vault.kv.id
-  role_definition_name = "Key Vault Secrets User"
-  principal_id         = local.fn_principal
-}
-
-resource "azurerm_role_assignment" "fn_st" {
-  scope                = azurerm_storage_account.st.id
-  role_definition_name = "Storage Blob Data Owner"
-  principal_id         = local.fn_principal
+  fn_principal = data.azurerm_user_assigned_identity.fn.principal_id
 }
 
 resource "azurerm_cosmosdb_sql_role_assignment" "fn_cos" {
@@ -274,14 +260,9 @@ resource "azurerm_api_management" "apim" {
   tags                = var.tags
 
   identity {
-    type = "SystemAssigned"
+    type         = "UserAssigned"
+    identity_ids = [data.azurerm_user_assigned_identity.fn.id]
   }
-}
-
-resource "azurerm_role_assignment" "apim_sb" {
-  scope                = azurerm_servicebus_namespace.sb.id
-  role_definition_name = "Azure Service Bus Data Sender"
-  principal_id         = azurerm_api_management.apim.identity[0].principal_id
 }
 
 resource "azurerm_api_management_named_value" "fnkey" {
@@ -324,6 +305,7 @@ resource "azurerm_api_management_api_operation_policy" "publica" {
   xml_content = templatefile("${path.module}/politica_publica.xml", {
     namespace = azurerm_servicebus_namespace.sb.name
     etiqueta  = each.value
+    client_id = data.azurerm_user_assigned_identity.fn.client_id
   })
 }
 

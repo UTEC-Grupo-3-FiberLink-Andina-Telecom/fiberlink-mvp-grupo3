@@ -21,8 +21,26 @@ UMBRAL = int(os.environ.get("CB_UMBRAL_FALLAS", "1"))
 ABIERTO_SEG = int(os.environ.get("CB_ABIERTO_SEG", "300"))
 
 
+_CLAVE_AWS = None
+
+
+def _clave_aws():
+    """Lee la API key de los sistemas simulados desde Key Vault con la identidad de la Function (una vez)."""
+    global _CLAVE_AWS
+    if _CLAVE_AWS is None:
+        if os.environ.get("AWS_API_KEY"):
+            _CLAVE_AWS = os.environ["AWS_API_KEY"]
+        else:
+            from azure.identity import DefaultAzureCredential
+            from azure.keyvault.secrets import SecretClient
+
+            kv = SecretClient(os.environ["KV_URI"], DefaultAzureCredential())
+            _CLAVE_AWS = kv.get_secret(os.environ.get("AWS_API_KEY_SECRET", "aws-api-key")).value
+    return _CLAVE_AWS
+
+
 def _adp():
-    return Adaptador(os.environ["AWS_API_URL"], os.environ["AWS_API_KEY"])
+    return Adaptador(os.environ["AWS_API_URL"], _clave_aws())
 
 
 # 1) Receptor: consumidor idempotente (EDA)

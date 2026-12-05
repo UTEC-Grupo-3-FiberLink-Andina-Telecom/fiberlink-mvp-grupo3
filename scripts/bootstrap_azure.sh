@@ -24,15 +24,27 @@ for SUB in "repo:$REPO:pull_request" "repo:$REPO:ref:refs/heads/main" "repo:$REP
     --audiences api://AzureADTokenExchange -o none
 done
 
-# 3) Roles solo sobre el resource group (mínimo privilegio)
+# 3) Roles solo sobre el resource group (mínimo privilegio).
+#    La condición ABAC de la cuenta del curso NO permite delegar «Role Based Access Control Administrator»,
+#    por eso Terraform no crea role assignments: los roles de datos se asignan aquí, una sola vez.
 sleep 20
 RG_ID=$(az group show -n "$RG" --query id -o tsv)
-for ROLE in "Contributor" "Role Based Access Control Administrator" "Cost Management Contributor"; do
+for ROLE in "Contributor" "Cost Management Contributor" "Key Vault Secrets Officer"; do
   az role assignment create --assignee-object-id "$PRINCIPAL" --assignee-principal-type ServicePrincipal \
     --role "$ROLE" --scope "$RG_ID" -o none
 done
 az role assignment create --assignee-object-id "$PRINCIPAL" --assignee-principal-type ServicePrincipal \
   --role "Storage Blob Data Contributor" --scope "$ST_ID" -o none
+
+# 4) Identidad de la Function y de APIM (la referencia Terraform con un data source)
+az identity create -n id-fn-fiberlink-mvp -g "$RG" -l "$LOC" --tags $TAGS -o none
+FN_PRINCIPAL=$(az identity show -n id-fn-fiberlink-mvp -g "$RG" --query principalId -o tsv)
+sleep 20
+for ROLE in "Azure Service Bus Data Receiver" "Azure Service Bus Data Sender" "Key Vault Secrets User" \
+            "Storage Blob Data Owner" "Storage Queue Data Contributor" "Storage Table Data Contributor"; do
+  az role assignment create --assignee-object-id "$FN_PRINCIPAL" --assignee-principal-type ServicePrincipal \
+    --role "$ROLE" --scope "$RG_ID" -o none
+done
 # Para escribir el estado con identidad
 ME=$(az ad signed-in-user show --query id -o tsv 2>/dev/null || true)
 [ -n "$ME" ] && az role assignment create --assignee-object-id "$ME" --assignee-principal-type User \

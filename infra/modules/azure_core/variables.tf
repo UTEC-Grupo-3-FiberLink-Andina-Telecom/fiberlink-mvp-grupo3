@@ -38,3 +38,8 @@ variable "tags" {
   description = "Etiquetas obligatorias (FinOps)"
   type        = map(string)
 }
+
+variable "fn_identity_name" {
+  description = "Identidad administrada (creada en el bootstrap) que usan la Function y APIM"
+  type        = string
+}

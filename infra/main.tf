@@ -24,5 +24,6 @@ module "azure_core" {
   aws_api_key       = module.aws_mocks.api_key
   alert_email       = var.alert_email
   plazo_instalacion = var.plazo_instalacion_seg
+  fn_identity_name  = var.fn_identity_name
   tags              = local.tags
 }
