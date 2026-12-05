@@ -116,21 +116,21 @@ resource "aws_cloudwatch_dashboard" "mvp" {
       {
         type = "metric", x = 0, y = 0, width = 12, height = 6
         properties = {
-          title = "Invocaciones por Lambda", region = local.region, stat = "Sum", period = 60, view = "timeSeries"
+          title   = "Invocaciones por Lambda", region = local.region, stat = "Sum", period = 60, view = "timeSeries"
           metrics = [for f in local.lambdas : ["AWS/Lambda", "Invocations", "FunctionName", f]]
         }
       },
       {
         type = "metric", x = 12, y = 0, width = 12, height = 6
         properties = {
-          title = "Errores por Lambda", region = local.region, stat = "Sum", period = 60, view = "timeSeries"
+          title   = "Errores por Lambda", region = local.region, stat = "Sum", period = 60, view = "timeSeries"
           metrics = [for f in local.lambdas : ["AWS/Lambda", "Errors", "FunctionName", f]]
         }
       },
       {
         type = "metric", x = 0, y = 6, width = 12, height = 6
         properties = {
-          title = "Duración p95 (ms)", region = local.region, stat = "p95", period = 60, view = "timeSeries"
+          title   = "Duración p95 (ms)", region = local.region, stat = "p95", period = 60, view = "timeSeries"
           metrics = [for f in local.lambdas : ["AWS/Lambda", "Duration", "FunctionName", f]]
         }
       },

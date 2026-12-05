@@ -138,6 +138,7 @@ function limpiar(){
 function pintar(estado, visto){
   document.querySelectorAll(".nodo").forEach(n => n.classList.remove("on"));
   (NODOS[estado]||[]).forEach(id => $(id).classList.add("on"));
+  document.querySelectorAll(".paso").forEach(p => p.classList.remove("actual","malo","pend"));
   visto.forEach(e => $("p-"+e) && $("p-"+e).classList.add("hecho"));
   const p = $("p-"+estado); if (p){ p.classList.remove("hecho"); p.classList.add(estado==="FALLIDO"||estado==="EN_COMPENSACION"?"malo":estado==="PENDIENTE_CONFIRMACION"?"pend":"actual"); }
   if (estado==="FACTURADO"){ $("n-fac").classList.add("ok"); $("n-oss").classList.add("ok"); $("n-inv").classList.add("ok"); }
