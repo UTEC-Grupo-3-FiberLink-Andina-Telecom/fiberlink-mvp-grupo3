@@ -55,10 +55,10 @@ def ingesta(req: func.HttpRequest) -> func.HttpResponse:
     if not cuerpo.get("idOperacion") or not cuerpo.get("idServicio"):
         return func.HttpResponse('{"error":"idOperacion e idServicio son obligatorios"}', status_code=400, mimetype="application/json")
     etiqueta = "ContratoFirmado" if req.route_params["evento"] == "contratos" else "InstalacionCompletada"
+    registrar_traza(cuerpo["idServicio"], "ingesta", f"{etiqueta} · {cuerpo['idOperacion']}")  # antes del envío: orden real
     with ServiceBusClient(os.environ["SB__fullyQualifiedNamespace"], DefaultAzureCredential()) as sb:
         with sb.get_topic_sender("alta-eventos") as tx:
             tx.send_messages(ServiceBusMessage(json.dumps(cuerpo), message_id=cuerpo["idOperacion"], subject=etiqueta))
-    registrar_traza(cuerpo["idServicio"], "ingesta", f"{etiqueta} · {cuerpo['idOperacion']}")
     return func.HttpResponse('{"aceptado":true}', status_code=202, mimetype="application/json")
 
 

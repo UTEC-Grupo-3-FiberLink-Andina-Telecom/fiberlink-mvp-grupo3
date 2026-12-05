@@ -170,7 +170,9 @@ const NOMBRE={ingesta:"Ingesta",receptor:"Receptor",duplicado:"Receptor",orquest
 
 async function animar(ev){
   const r=ev.resultado||"ok", col=COLOR[r]||COLOR.ok;
-  if(ev.paso==="ingesta"){ marcar("web","on"); await ruta(["web_ing"],COLOR.ida); marcar("ing","on",ev.detalle.startsWith("Contrato")?"✓ contrato":"✓ instalación"); await ruta(["ing_sb"],COLOR.ida); marcar("sb","on"); }
+  if(ev.paso==="ingesta"){ marcar("web","on"); await ruta(["web_ing"],COLOR.ida); marcar("ing","on",ev.detalle.startsWith("Contrato")?"✓ contrato":"✓ instalación");
+    if(ev.repetido){ await ruta(["ing_sb"],COLOR.descartado); marcar("sb","mal","✗ duplicado (MessageId)",COLOR.mal); }
+    else { await ruta(["ing_sb"],COLOR.ida); marcar("sb","on"); } }
   else if(ev.paso==="receptor"){ await ruta(["sb_rx"],COLOR.ida); marcar("rx","on","✓ recibido"); }
   else if(ev.paso==="duplicado"){ await ruta(["sb_rx"],COLOR.descartado); marcar("rx","mal","✗ duplicado descartado",COLOR.mal); }
   else if(ev.paso==="orquestador"){ await ruta(["rx_orq"],COLOR.ida); marcar("orq","on",ev.detalle.startsWith("saga")?"▶ saga iniciada":"▶ instalación"); }
@@ -179,6 +181,7 @@ async function animar(ev){
   else if(SIST[ev.paso]){ const [n,a]=SIST[ev.paso]; marcar("orq","on"); marcar("act","on"); marcar("agw","on");
     await ruta(["orq_act","act_agw",a],COLOR.ida); await ruta(["orq_act","act_agw",a],col,true);
     const t={ok:"✓ "+ev.paso.replace("_"," "),rechazo:"✗ rechazo",falla:"⏱ sin respuesta · reintento",repetido:"⟲ ya registrado (no cobra)"}[r]||r;
+    if(ev.paso==="inventario_libera"&&r==="ok"){ marcar(n,"alerta","↩ puerto liberado",COLOR.falla); } else
     marcar(n,{ok:"ok",rechazo:"mal",falla:"alerta",repetido:"rep"}[r],t,col);
     if(r==="falla"){ marcar("act","alerta","↻ reintento",COLOR.falla); }
     if(ev.paso==="notificacion"&&ev.detalle.toLowerCase().includes("oss")){ marcar("ntf","alerta","⚠ alerta al backoffice",COLOR.falla); } }
@@ -195,10 +198,13 @@ function linea(ev){
   const li=document.createElement("li"); li.innerHTML=`<span class="s">${s}</span><span class="d" style="background:${col}"></span><span><b>${NOMBRE[ev.paso]||ev.paso}</b> · ${ev.detalle||""}</span>`;
   const ul=$("linea"); ul.appendChild(li); while(ul.scrollHeight>ul.clientHeight && ul.children.length>1) ul.removeChild(ul.firstChild);
 }
+const OPS=new Set();
+function marcarRepetidos(evs){ return evs.map(e=>{ if(e.paso!=="ingesta") return e; const op=e.detalle;
+  if(OPS.has(op)) return {...e,repetido:true,resultado:"descartado",detalle:op+" · Service Bus descarta el duplicado"}; OPS.add(op); return e; }); }
 async function bombear(){ if(animando) return; animando=true; while(cola.length){ const ev=cola.shift(); linea(ev); await animar(ev); } animando=false; }
 function limpiar(){
   for(const id in NODOS){ marcar(id,"",""); } document.querySelectorAll(".arista").forEach(a=>a.classList.remove("on"));
-  document.querySelectorAll(".paso").forEach(p=>p.className="paso"); VISTOS.clear(); $("linea").innerHTML=""; $("cargos").textContent="–"; $("veredicto").textContent=""; vistos=0; cola=[];
+  document.querySelectorAll(".paso").forEach(p=>p.className="paso"); VISTOS.clear(); OPS.clear(); $("linea").innerHTML=""; $("cargos").textContent="–"; $("veredicto").textContent=""; vistos=0; cola=[];
 }
 async function api(m,ruta,c){ const r=await fetch(ruta,{method:m,headers:{"content-type":"application/json"},body:c?JSON.stringify(c):undefined}); return r.json(); }
 
@@ -213,10 +219,10 @@ $("correr").onclick = async () => {
     let instalado=false, estado=null, fin=Date.now()+240000;
     while(Date.now()<fin){
       const [tr,st]=await Promise.all([api("GET","/api/traza/"+id),api("GET","/api/estado/"+id)]);
-      const nuevos=(tr.traza||[]).slice(vistos); vistos+=nuevos.length; cola.push(...nuevos); bombear();
+      const nuevos=marcarRepetidos((tr.traza||[]).slice(vistos)); vistos+=nuevos.length; cola.push(...nuevos); bombear();
       estado=st.estado&&st.estado.estado; if(st.cargos!=null) $("cargos").textContent=st.cargos;
       if(estado==="CONTRATADO"&&!instalado){ instalado=true; await sleep(2500); await api("POST","/api/instalaciones",{idServicio:id,idOperacion:"INST-"+id}); }
-      if(e.fin.includes(estado)){ await sleep(2500); const t2=await api("GET","/api/traza/"+id); cola.push(...(t2.traza||[]).slice(vistos)); vistos=(t2.traza||[]).length; bombear();
+      if(e.fin.includes(estado)){ await sleep(2500); const t2=await api("GET","/api/traza/"+id); cola.push(...marcarRepetidos((t2.traza||[]).slice(vistos))); vistos=(t2.traza||[]).length; bombear();
         while(animando||cola.length) await sleep(300);
         const f=await api("GET","/api/estado/"+id); $("cargos").textContent=f.cargos; const bien=f.cargos===e.cargos;
         $("veredicto").innerHTML=bien?`<span style="color:var(--ok)">✓ Cumple el escenario: ${ETQ[estado]} · ${f.cargos} cargo(s)</span>`:`<span style="color:var(--mal)">✗ No cumple: ${f.cargos} cargo(s)</span>`; break; }
