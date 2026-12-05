@@ -40,6 +40,6 @@ variable "tags" {
 }
 
 variable "fn_identity_name" {
-  description = "Identidad administrada (creada en el bootstrap) que usan la Function y APIM"
+  description = "Identidad administrada (creada en el bootstrap) que usa la Function"
   type        = string
 }

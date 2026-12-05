@@ -1,28 +1,36 @@
 import pytest
-from azure.cosmos.exceptions import CosmosResourceExistsError, CosmosResourceNotFoundError
+from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
 
 from dominio import Estado, TransicionInvalida, guardar_estado, registrar_clave, validar_transicion
 
 
-class ContenedorFalso:
+class Entidad(dict):
+    def __init__(self, data, etag):
+        super().__init__(data)
+        self.metadata = {"etag": etag}
+
+
+class TablaFalsa:
     def __init__(self):
-        self.items, self.v = {}, 0
+        self.filas, self.v = {}, 0
 
-    def create_item(self, item):
-        if item["id"] in self.items:
-            raise CosmosResourceExistsError(message="existe")
+    def create_entity(self, e):
+        k = (e["PartitionKey"], e["RowKey"])
+        if k in self.filas:
+            raise ResourceExistsError("existe")
         self.v += 1
-        self.items[item["id"]] = {**item, "_etag": str(self.v)}
+        self.filas[k] = Entidad(e, str(self.v))
 
-    def read_item(self, item, partition_key):
-        if item not in self.items:
-            raise CosmosResourceNotFoundError(message="no")
-        return self.items[item]
+    def get_entity(self, partition_key, row_key):
+        if (partition_key, row_key) not in self.filas:
+            raise ResourceNotFoundError("no")
+        return self.filas[(partition_key, row_key)]
 
-    def replace_item(self, item, body, etag, match_condition):
-        assert self.items[item]["_etag"] == etag, "ETag desactualizado"
+    def update_entity(self, e, mode, etag, match_condition):
+        k = (e["PartitionKey"], e["RowKey"])
+        assert self.filas[k].metadata["etag"] == etag, "ETag desactualizado"
         self.v += 1
-        self.items[item] = {**body, "_etag": str(self.v)}
+        self.filas[k] = Entidad(e, str(self.v))
 
 
 def test_camino_feliz_permitido():
@@ -44,15 +52,15 @@ def test_compensacion_termina_en_fallido():
 
 
 def test_consumidor_idempotente():
-    c = ContenedorFalso()
-    assert registrar_clave("OP-1", c) is True
-    assert registrar_clave("OP-1", c) is False
+    t = TablaFalsa()
+    assert registrar_clave("OP-1", t) is True
+    assert registrar_clave("OP-1", t) is False
 
 
 def test_guardar_estado_con_version():
-    c = ContenedorFalso()
-    guardar_estado({"idServicio": "S1", "estado": "CONTRATADO"}, c)
-    guardar_estado({"idServicio": "S1", "estado": "EN_ACTIVACION"}, c)
-    assert c.items["S1"]["estado"] == "EN_ACTIVACION"
+    t = TablaFalsa()
+    guardar_estado({"idServicio": "S1", "estado": "CONTRATADO"}, t)
+    guardar_estado({"idServicio": "S1", "estado": "EN_ACTIVACION"}, t)
+    assert t.filas[("S1", "estado")]["estado"] == "EN_ACTIVACION"
     with pytest.raises(TransicionInvalida):
-        guardar_estado({"idServicio": "S1", "estado": "FACTURADO"}, c)
+        guardar_estado({"idServicio": "S1", "estado": "FACTURADO"}, t)

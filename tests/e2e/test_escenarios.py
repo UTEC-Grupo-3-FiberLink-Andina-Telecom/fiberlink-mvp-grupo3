@@ -12,7 +12,8 @@ import requests
 APIM, KEY = os.getenv("APIM_URL"), os.getenv("APIM_KEY")
 MOCKS, MKEY = os.getenv("AWS_API_URL"), os.getenv("AWS_API_KEY")
 pytestmark = pytest.mark.skipif(not (APIM and KEY and MOCKS and MKEY), reason="MVP no desplegado")
-H = {"Ocp-Apim-Subscription-Key": KEY or "", "content-type": "application/json"}
+# En la rama de adaptación la clave es de la Function (x-functions-key); se envían ambos encabezados.
+H = {"Ocp-Apim-Subscription-Key": KEY or "", "x-functions-key": KEY or "", "content-type": "application/json"}
 
 
 def alta(**extra):
@@ -22,7 +23,7 @@ def alta(**extra):
 
 def enviar(ruta, cuerpo):
     r = requests.post(f"{APIM}/{ruta}", json=cuerpo, headers=H, timeout=15)
-    assert r.status_code in (200, 201), r.text
+    assert r.status_code in (200, 201, 202), r.text
 
 
 def esperar(ids, finales, limite=150):

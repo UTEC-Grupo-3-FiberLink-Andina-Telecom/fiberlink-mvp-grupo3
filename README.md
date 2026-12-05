@@ -4,19 +4,27 @@ MVP del **flujo crítico del caso Andina Telecom**: contrato → instalación �
 Es el C4 nivel 3 del contenedor «Orquestador del ciclo de vida» (Entregable 2 v17), desplegado en **Azure + AWS**,
 **100 % con Terraform** y **CI/CD en GitHub Actions con OIDC** (sin llaves guardadas).
 
+> **`main` = versión desplegada.** La suscripción del curso no tiene registrados Cosmos DB ni API Management, así que
+> la entrada es la Function `ingesta` y el estado vive en Table Storage (con ETag). Se mantienen EDA, SAGA y resiliencia;
+> se pierden el outbox por change feed (el cambio se publica desde la misma actividad, al menos una vez) y el límite de
+> llamadas de API Management. La versión ideal, con **Cosmos DB y API Management**, está en la rama
+> **`ideal-cosmos-apim`** y se despliega igual cuando la suscripción tenga esos dos proveedores registrados.
+
 ```
-Cliente de demo ──HTTPS+key──► API Management ──HTTPS·MI──► Service Bus (alta-eventos · duplicados · DLQ)
-                                                                  │ AMQP
+Consola de demo (AWS: API Gateway HTTP + Lambda) ──HTTPS + clave──► Function «ingesta» (Azure)
+                                                    │ MessageId = idOperacion
+                                Service Bus «alta-eventos» (duplicados · DLQ)
+                                                    │ AMQP
                      Function App «orquestador» (Flex Consumption · Python 3.11)
-                     ├─ receptor (trigger Service Bus) ─► Cosmos «claves» (consumidor idempotente)
+                     ├─ receptor (trigger Service Bus) ─► Table «claves» (consumidor idempotente)
                      ├─ orquestador_alta (Durable · SAGA con compensación + temporizador)
                      ├─ circuito_oss (Durable Entity · circuit breaker)
                      ├─ actividades = adaptadores ──HTTPS + API key (Key Vault)──► AWS API Gateway REST
                      │                                    ├─ Lambda inventario / oss (ok·rechaza·timeout)
-                     │                                    ├─ Lambda facturación ─► DynamoDB «cargos»
+                     │                                    ├─ Lambda facturación ─► DynamoDB «cargos» (1 por Idempotency-Key)
                      │                                    └─ Lambda notificaciones ─► SNS (correo)
-                     ├─ guardar_estado ─► Cosmos «estado» (ETag) ─► publicador (change feed) ─► estado-servicio = outbox
-                     └─ api_estado (HTTP) ◄── APIM GET /estado/{id}  (lectura separada = CQRS)
+                     ├─ guardar_estado ─► Table «estado» (ETag) ─► topic estado-servicio
+                     └─ api_estado (HTTP GET /estado/{id})  (lectura separada = CQRS)
 ```
 
 ## Patrones (requisito: mínimo 3)
@@ -26,18 +34,17 @@ Cliente de demo ──HTTPS+key──► API Management ──HTTPS·MI──►
 | **EDA** | Topics de Service Bus `alta-eventos` y `estado-servicio` |
 | **SAGA orquestada con compensación** | `src/azure/orquestador/saga.py` |
 | **Resiliencia** | Reintento (Durable), circuit breaker (`circuito.py`), DLQ, temporizador |
-| Consumidor idempotente | Detección de duplicados del bus + `registrar_clave()` en Cosmos |
-| Transactional outbox | `publicador` lee el change feed de Cosmos |
-| CQRS (lectura) | `api_estado` detrás de API Management |
+| Consumidor idempotente | Detección de duplicados del bus + `registrar_clave()` (inserción condicional en Table) + `Idempotency-Key` en facturación |
+| CQRS (lectura) | `api_estado` (Function HTTP) separada de la escritura |
 
 ## Estructura
 
 | Carpeta | Contenido |
 | --- | --- |
-| `infra/` | Terraform: raíz con `azure_core` y `aws_mocks` |
+| `infra/` | Terraform: raíz con `azure_core`, `aws_mocks` y `aws_portal` (consola de demo + tablero) |
 | `policy/` | Políticas OPA/Conftest (etiquetas, región, SKUs, TLS, API key) y sus pruebas |
 | `src/azure/orquestador/` | Function App (Durable Functions, modelo Python v2) |
-| `src/aws/*` | Lambdas que simulan OSS, inventario, facturación y avisos |
+| `src/aws/*` | Lambdas que simulan OSS, inventario, facturación y avisos; `portal/` = consola de demo |
 | `tests/unit/` | Pruebas de la saga, estados, adaptadores y circuit breaker (sin nube) |
 | `tests/e2e/` | Los 4 escenarios de la demo contra el MVP desplegado |
 | `.github/` | `ci`, `codeql`, `_terraform` (reutilizable), `cd`, `destroy` y acciones compuestas |
@@ -63,9 +70,9 @@ Todo lo que cobra está en Terraform; lo que permite volver a desplegar (bootstr
 | Rol AWS `gh-fiberlink-mvp` y proveedor OIDC | |
 | Variables del repo y environment `mvp` | |
 
-**Apagar:** Actions → `destroy` → *Run workflow* → rama del despliegue → escribir `DESTRUIR` → aprobar `mvp`.
+**Apagar:** Actions → `destroy` → *Run workflow* → `main` → escribir `DESTRUIR` → aprobar `mvp`.
 
-**Prender:** Actions → `cd` → *Run workflow* → rama del despliegue → aprobar `mvp` dos veces (apply y deploy-y-e2e). Tarda ~11 min y termina con los 4 escenarios.
+**Prender:** Actions → `cd` → *Run workflow* → `main` → aprobar `mvp` dos veces (apply y deploy-y-e2e). Tarda ~11 min y termina con los 4 escenarios.
 
 - Las URLs cambian en cada encendido (sufijo aleatorio). El run `cd` las publica en su resumen: consola de demo, CloudWatch y Application Insights.
 - Los correos de `ALERT_EMAIL` reciben de nuevo la confirmación de SNS (y la verificación del presupuesto de AWS).
@@ -90,7 +97,7 @@ Local: `pip install -r requirements-dev.txt -r src/azure/orquestador/requirement
 | Nube | Servicios | USD/mes |
 | --- | --- | --- |
 | Azure | Service Bus Standard (cargo base) | ≈ 10 |
-| Azure | APIM Consumption, Functions Flex, Cosmos serverless, Storage, Key Vault, App Insights | 0 a 3 |
+| Azure | Functions Flex, Storage (tablas), Key Vault, App Insights | 0 a 3 |
 | AWS | API Gateway, Lambda, DynamoDB, SNS, CloudWatch | 0 a 2 |
 
 Presupuestos de USD 20 por nube con alerta al 80 % (Terraform). Al terminar: workflow `destroy` con `DESTRUIR`.

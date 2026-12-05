@@ -1,7 +1,8 @@
-"""Function App «orquestador» (Durable Functions, modelo Python v2).
+"""Function App «orquestador» (Durable Functions, modelo Python v2) · rama de adaptación.
 
-Componentes del C4 nivel 3: receptor, orquestador del alta, circuito_oss (entidad),
-adaptadores (actividades), guardar_estado, publicador (change feed = outbox) y API de estado (CQRS).
+Diferencias con el C4 nivel 3 (brechas declaradas): la entrada es la Function `ingesta` (en lugar de
+API Management) y el estado vive en Table Storage (en lugar de Cosmos DB); guardar_estado publica el
+cambio al bus en la misma actividad (al menos una vez; los consumidores son idempotentes).
 """
 import json
 import logging
@@ -41,6 +42,22 @@ def _clave_aws():
 
 def _adp():
     return Adaptador(os.environ["AWS_API_URL"], _clave_aws())
+
+
+# 0) Ingesta HTTP: reemplaza a API Management; publica en el bus con MessageId = idOperacion
+@app.route(route="{evento:regex(^(contratos|instalaciones)$)}", methods=["POST"])
+def ingesta(req: func.HttpRequest) -> func.HttpResponse:
+    from azure.identity import DefaultAzureCredential
+    from azure.servicebus import ServiceBusClient, ServiceBusMessage
+
+    cuerpo = req.get_json()
+    if not cuerpo.get("idOperacion") or not cuerpo.get("idServicio"):
+        return func.HttpResponse('{"error":"idOperacion e idServicio son obligatorios"}', status_code=400, mimetype="application/json")
+    etiqueta = "ContratoFirmado" if req.route_params["evento"] == "contratos" else "InstalacionCompletada"
+    with ServiceBusClient(os.environ["SB__fullyQualifiedNamespace"], DefaultAzureCredential()) as sb:
+        with sb.get_topic_sender("alta-eventos") as tx:
+            tx.send_messages(ServiceBusMessage(json.dumps(cuerpo), message_id=cuerpo["idOperacion"], subject=etiqueta))
+    return func.HttpResponse('{"aceptado":true}', status_code=202, mimetype="application/json")
 
 
 # 1) Receptor: consumidor idempotente (EDA)
@@ -109,19 +126,14 @@ def notificar(a: dict):
     return _adp().post("notificaciones/avisos", a)
 
 
-# 5) Guardar estado (Cosmos con ETag) y publicador por change feed = transactional outbox
+# 5) Guardar estado (Table Storage con ETag) y publicar el cambio en estado-servicio
 @app.function_name("guardar_estado")
 @app.activity_trigger(input_name="e")
-def guardar_estado_act(e: dict):
-    return guardar_estado(e)["estado"]
-
-
-@app.cosmos_db_trigger(arg_name="docs", database_name="fiberlink", container_name="estado",
-                       connection="COSMOS", lease_container_name="leases")
 @app.service_bus_topic_output(arg_name="out", topic_name="estado-servicio", connection="SB")
-def publicador(docs: func.DocumentList, out: func.Out[str]):
-    cambios = [{"idServicio": d["idServicio"], "estado": d["estado"], "version": d.get("_etag")} for d in docs]
-    out.set(json.dumps(cambios))
+def guardar_estado_act(e: dict, out: func.Out[str]):
+    nuevo = guardar_estado(e)
+    out.set(json.dumps({"idServicio": nuevo["idServicio"], "estado": nuevo["estado"]}))
+    return nuevo["estado"]
 
 
 # 6) API de estado: lectura separada (CQRS)

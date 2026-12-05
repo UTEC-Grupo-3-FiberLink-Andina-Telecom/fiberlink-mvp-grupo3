@@ -33,7 +33,7 @@ variable "plazo_instalacion_seg" {
 }
 
 variable "fn_identity_name" {
-  description = "Identidad administrada de la Function y APIM (la crea scripts/bootstrap_azure.sh)"
+  description = "Identidad administrada de la Function (la crea scripts/bootstrap_azure.sh)"
   type        = string
   default     = "id-fn-fiberlink-mvp"
 }

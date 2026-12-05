@@ -53,61 +53,6 @@ resource "azurerm_servicebus_subscription" "auditoria" {
   max_delivery_count = 5
 }
 
-# ---------- Estado único (un solo Cosmos DB, serverless) ----------
-resource "azurerm_cosmosdb_account" "cos" {
-  name                          = "cos-fiberlink-${var.sufijo}"
-  resource_group_name           = local.rg
-  location                      = local.loc
-  offer_type                    = "Standard"
-  kind                          = "GlobalDocumentDB"
-  local_authentication_disabled = true
-  tags                          = var.tags
-
-  capabilities {
-    name = "EnableServerless"
-  }
-
-  consistency_policy {
-    consistency_level = "Session"
-  }
-
-  geo_location {
-    location          = local.loc
-    failover_priority = 0
-  }
-}
-
-resource "azurerm_cosmosdb_sql_database" "db" {
-  name                = "fiberlink"
-  resource_group_name = local.rg
-  account_name        = azurerm_cosmosdb_account.cos.name
-}
-
-resource "azurerm_cosmosdb_sql_container" "estado" {
-  name                = "estado"
-  resource_group_name = local.rg
-  account_name        = azurerm_cosmosdb_account.cos.name
-  database_name       = azurerm_cosmosdb_sql_database.db.name
-  partition_key_paths = ["/idServicio"]
-}
-
-resource "azurerm_cosmosdb_sql_container" "claves" {
-  name                = "claves"
-  resource_group_name = local.rg
-  account_name        = azurerm_cosmosdb_account.cos.name
-  database_name       = azurerm_cosmosdb_sql_database.db.name
-  partition_key_paths = ["/id"]
-  default_ttl         = 604800
-}
-
-resource "azurerm_cosmosdb_sql_container" "leases" {
-  name                = "leases"
-  resource_group_name = local.rg
-  account_name        = azurerm_cosmosdb_account.cos.name
-  database_name       = azurerm_cosmosdb_sql_database.db.name
-  partition_key_paths = ["/id"]
-}
-
 # ---------- Almacenamiento (task hub de Durable + paquete de despliegue) ----------
 resource "azurerm_storage_account" "st" {
   name                            = "stfl${var.sufijo}"
@@ -119,6 +64,16 @@ resource "azurerm_storage_account" "st" {
   https_traffic_only_enabled      = true
   allow_nested_items_to_be_public = false
   tags                            = var.tags
+}
+
+resource "azurerm_storage_table" "estado" {
+  name                 = "estado"
+  storage_account_name = azurerm_storage_account.st.name
+}
+
+resource "azurerm_storage_table" "claves" {
+  name                 = "claves"
+  storage_account_name = azurerm_storage_account.st.name
 }
 
 resource "azurerm_storage_container" "deploy" {
@@ -164,8 +119,8 @@ resource "azurerm_key_vault" "kv" {
 
 # Los roles de datos se asignan una vez en el bootstrap (scripts/bootstrap_azure.sh):
 # la cuenta del curso no puede delegar «RBAC Administrator» al pipeline (condición ABAC).
-# Pipeline: Key Vault Secrets Officer en el RG. Function y APIM: identidad
-# id-fn-fiberlink-mvp con SB Sender/Receiver, KV Secrets User y Storage Blob/Queue/Table.
+# Pipeline: Key Vault Secrets Officer en el RG. Function: identidad id-fn-fiberlink-mvp
+# con SB Sender/Receiver, KV Secrets User y Storage Blob/Queue/Table.
 data "azurerm_user_assigned_identity" "fn" {
   name                = var.fn_identity_name
   resource_group_name = local.rg
@@ -221,12 +176,8 @@ resource "azurerm_function_app_flex_consumption" "fn" {
     SB__fullyQualifiedNamespace = "${azurerm_servicebus_namespace.sb.name}.servicebus.windows.net"
     SB__credential              = "managedidentity"
     SB__clientId                = data.azurerm_user_assigned_identity.fn.client_id
-    COSMOS__accountEndpoint     = azurerm_cosmosdb_account.cos.endpoint
-    COSMOS__credential          = "managedidentity"
-    COSMOS__clientId            = data.azurerm_user_assigned_identity.fn.client_id
     AZURE_CLIENT_ID             = data.azurerm_user_assigned_identity.fn.client_id
-    COSMOS_ENDPOINT             = azurerm_cosmosdb_account.cos.endpoint
-    COSMOS_DB                   = azurerm_cosmosdb_sql_database.db.name
+    TABLE_ENDPOINT              = azurerm_storage_account.st.primary_table_endpoint
     AWS_API_URL                 = var.aws_api_url
     KV_URI                      = azurerm_key_vault.kv.vault_uri
     AWS_API_KEY_SECRET          = azurerm_key_vault_secret.aws_key.name
@@ -236,125 +187,9 @@ resource "azurerm_function_app_flex_consumption" "fn" {
   }
 }
 
-locals {
-  fn_principal = data.azurerm_user_assigned_identity.fn.principal_id
-}
-
-resource "azurerm_cosmosdb_sql_role_assignment" "fn_cos" {
-  resource_group_name = local.rg
-  account_name        = azurerm_cosmosdb_account.cos.name
-  role_definition_id  = "${azurerm_cosmosdb_account.cos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002"
-  principal_id        = local.fn_principal
-  scope               = azurerm_cosmosdb_account.cos.id
-}
-
 data "azurerm_function_app_host_keys" "keys" {
   name                = azurerm_function_app_flex_consumption.fn.name
   resource_group_name = local.rg
-}
-
-# ---------- API Management (API Gateway del alta) ----------
-resource "azurerm_api_management" "apim" {
-  name                = "apim-fl-${var.sufijo}"
-  resource_group_name = local.rg
-  location            = local.loc
-  publisher_name      = "FiberLink Grupo 3"
-  publisher_email     = local.correos[0]
-  sku_name            = "Consumption_0"
-  tags                = var.tags
-
-  identity {
-    type         = "UserAssigned"
-    identity_ids = [data.azurerm_user_assigned_identity.fn.id]
-  }
-}
-
-resource "azurerm_api_management_named_value" "fnkey" {
-  name                = "fn-key"
-  resource_group_name = local.rg
-  api_management_name = azurerm_api_management.apim.name
-  display_name        = "fn-key"
-  value               = data.azurerm_function_app_host_keys.keys.default_function_key
-  secret              = true
-}
-
-resource "azurerm_api_management_api" "alta" {
-  name                  = "alta"
-  resource_group_name   = local.rg
-  api_management_name   = azurerm_api_management.apim.name
-  revision              = "1"
-  display_name          = "Alta del servicio"
-  path                  = "alta"
-  protocols             = ["https"]
-  subscription_required = true
-}
-
-resource "azurerm_api_management_api_operation" "op" {
-  for_each            = { contratos = "POST", instalaciones = "POST" }
-  operation_id        = each.key
-  api_name            = azurerm_api_management_api.alta.name
-  api_management_name = azurerm_api_management.apim.name
-  resource_group_name = local.rg
-  display_name        = each.key
-  method              = each.value
-  url_template        = "/${each.key}"
-}
-
-resource "azurerm_api_management_api_operation_policy" "publica" {
-  for_each            = { contratos = "ContratoFirmado", instalaciones = "InstalacionCompletada" }
-  api_name            = azurerm_api_management_api.alta.name
-  api_management_name = azurerm_api_management.apim.name
-  resource_group_name = local.rg
-  operation_id        = azurerm_api_management_api_operation.op[each.key].operation_id
-  xml_content = templatefile("${path.module}/politica_publica.xml", {
-    namespace = azurerm_servicebus_namespace.sb.name
-    etiqueta  = each.value
-    client_id = data.azurerm_user_assigned_identity.fn.client_id
-  })
-}
-
-resource "azurerm_api_management_api_operation" "estado" {
-  operation_id        = "estado"
-  api_name            = azurerm_api_management_api.alta.name
-  api_management_name = azurerm_api_management.apim.name
-  resource_group_name = local.rg
-  display_name        = "Estado del servicio"
-  method              = "GET"
-  url_template        = "/estado/{idServicio}"
-
-  template_parameter {
-    name     = "idServicio"
-    type     = "string"
-    required = true
-  }
-}
-
-resource "azurerm_api_management_api_operation_policy" "estado" {
-  api_name            = azurerm_api_management_api.alta.name
-  api_management_name = azurerm_api_management.apim.name
-  resource_group_name = local.rg
-  operation_id        = azurerm_api_management_api_operation.estado.operation_id
-  xml_content         = <<-XML
-    <policies>
-      <inbound>
-        <base />
-        <set-backend-service base-url="https://${azurerm_function_app_flex_consumption.fn.default_hostname}/api" />
-        <set-header name="x-functions-key" exists-action="override"><value>{{fn-key}}</value></set-header>
-      </inbound>
-      <backend><base /></backend>
-      <outbound><base /></outbound>
-      <on-error><base /></on-error>
-    </policies>
-  XML
-  depends_on          = [azurerm_api_management_named_value.fnkey]
-}
-
-resource "azurerm_api_management_subscription" "demo" {
-  display_name        = "demo-e2e"
-  api_management_name = azurerm_api_management.apim.name
-  resource_group_name = local.rg
-  api_id              = replace(azurerm_api_management_api.alta.id, "/;rev=.*/", "")
-  state               = "active"
 }
 
 # ---------- FinOps: presupuesto del resource group ----------
