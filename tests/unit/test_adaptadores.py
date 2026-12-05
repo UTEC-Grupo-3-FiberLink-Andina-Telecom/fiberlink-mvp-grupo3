@@ -1,6 +1,7 @@
 import pytest
 import requests
 import responses
+
 from adaptadores import Adaptador, FallaTecnica
 
 URL = "https://mocks.example.com/mvp"

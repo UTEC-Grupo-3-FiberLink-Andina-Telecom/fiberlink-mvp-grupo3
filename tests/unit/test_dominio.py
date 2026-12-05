@@ -1,5 +1,6 @@
 import pytest
 from azure.cosmos.exceptions import CosmosResourceExistsError, CosmosResourceNotFoundError
+
 from dominio import Estado, TransicionInvalida, guardar_estado, registrar_clave, validar_transicion
 
 

@@ -9,6 +9,7 @@ import os
 
 import azure.durable_functions as df
 import azure.functions as func
+
 import circuito
 import saga
 from adaptadores import Adaptador
