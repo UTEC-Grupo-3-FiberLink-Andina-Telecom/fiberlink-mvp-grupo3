@@ -27,6 +27,7 @@ def test_traza_en_orden_y_por_servicio():
     pasos = leer_traza("S1", tabla=t)
     assert [p["paso"] for p in pasos] == ["ingesta", "facturacion"]
     assert pasos[1]["resultado"] == "repetido"
+    assert not any(c in f["RowKey"] for f in t.filas for c in "/\\#?")  # caracteres prohibidos en Table Storage
 
 
 def test_traza_no_interrumpe_el_alta():

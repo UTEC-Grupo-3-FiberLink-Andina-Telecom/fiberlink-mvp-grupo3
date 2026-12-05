@@ -110,11 +110,14 @@ def registrar_traza(id_servicio, paso, detalle="", resultado="ok", tabla=None):
         t = tabla or _tabla("traza")
         ahora = datetime.now(timezone.utc).isoformat()
         t.create_entity(
-            {"PartitionKey": id_servicio, "RowKey": f"{ahora}#{uuid.uuid4().hex[:6]}", "paso": paso,
+            # RowKey sin / \\ # ? (Table Storage no los admite en las claves)
+            {"PartitionKey": id_servicio, "RowKey": f"{ahora}_{uuid.uuid4().hex[:6]}", "paso": paso,
              "detalle": str(detalle)[:200], "resultado": resultado, "momento": ahora}
         )
-    except Exception:  # noqa: BLE001 - la traza es observabilidad, no negocio
-        pass
+    except Exception as e:  # noqa: BLE001 - la traza es observabilidad, no negocio: se registra y se sigue
+        import logging
+
+        logging.warning("No se pudo registrar la traza de %s: %s", id_servicio, e)
 
 
 def leer_traza(id_servicio, tabla=None):
