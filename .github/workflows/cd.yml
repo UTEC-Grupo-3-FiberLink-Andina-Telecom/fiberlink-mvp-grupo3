@@ -80,7 +80,7 @@ jobs:
             echo "- CloudWatch: $(terraform -chdir=infra output -raw cloudwatch_dashboard_url)"
             echo "- Application Insights: $(terraform -chdir=infra output -raw appinsights_url)"
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-report
