@@ -52,6 +52,29 @@
   .lam{display:grid;grid-template-columns:1fr auto auto;gap:2px 8px;font-size:.85em;margin-top:4px}
   .lam span:nth-child(3n+2),.lam span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
   a{color:var(--azure)}
+  .modal{position:fixed;inset:0;background:rgba(15,25,45,.55);display:none;align-items:center;justify-content:center;z-index:50}
+  .modal.on{display:flex}
+  .ventana{width:min(760px,92vw);background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.35);overflow:hidden;position:relative}
+  .ventana .barra{display:flex;align-items:center;gap:10px;padding:10px 16px;color:#fff;font-weight:700}
+  .ventana .barra small{font-weight:400;opacity:.85;margin-left:auto}
+  .ventana .cont{padding:16px 20px 18px}
+  .ventana .sub{color:var(--suave);font-size:.9em;margin:0 0 12px}
+  .frm{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
+  .frm label{display:block;font-size:.8em;color:var(--suave);font-weight:600;margin-bottom:3px}
+  .frm .in{border:1px solid #c7d1de;border-radius:6px;padding:7px 9px;min-height:34px;background:#fbfcfe;font-size:.95em}
+  .frm .in.foco{border-color:var(--azure);box-shadow:0 0 0 2px #cfe2f6;background:#fff}
+  .frm .in.mal{border-color:var(--mal);background:#fdecea;color:var(--mal);font-weight:600}
+  .frm .ancho{grid-column:1/3}
+  .frm .chk{display:flex;align-items:center;gap:8px;font-size:.92em}
+  .frm .chk i{width:16px;height:16px;border:1px solid #9aa8ba;border-radius:3px;display:inline-block;font-style:normal;text-align:center;line-height:15px;font-size:12px;color:#fff}
+  .frm .chk i.si{background:var(--ok);border-color:var(--ok)}
+  .acciones{display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:12px}
+  .acciones .nota{font-size:.82em;color:var(--suave)}
+  .acciones .btn{width:auto;padding:9px 22px;transition:transform .1s}
+  .btn.pulsado{transform:scale(.94);filter:brightness(.85)}
+  .saltar{width:auto;margin-left:auto;padding:6px 12px;font-size:.8em;background:#e4e9f0;color:var(--suave)}
+  .cursor{position:fixed;width:22px;height:22px;z-index:60;pointer-events:none;transition:left .7s ease,top .7s ease;display:none}
+  .toast{margin-top:10px;padding:7px 10px;border-radius:6px;font-size:.88em;display:none}
 </style>
 </head>
 <body>
@@ -103,6 +126,10 @@
   </aside>
 </div>
 </div>
+<div class="modal" id="modal"><div class="ventana"><div class="barra" id="m-barra"><span id="m-titulo"></span><small id="m-sist"></small></div>
+<div class="cont"><p class="sub" id="m-sub"></p><div class="frm" id="m-frm"></div><div class="toast" id="m-toast"></div>
+<div class="acciones"><span class="nota" id="m-nota"></span><button class="saltar" id="m-saltar">Saltar animación ▸</button><button class="btn" id="m-btn"></button></div></div></div></div>
+<svg class="cursor" id="cursor" viewBox="0 0 24 24"><path d="M3 2l7 19 2.5-7.5L20 11z" fill="#14213d" stroke="#fff" stroke-width="1.5"/></svg>
 <script>
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -208,12 +235,55 @@ function limpiar(){
 }
 async function api(m,ruta,c){ const r=await fetch(ruta,{method:m,headers:{"content-type":"application/json"},body:c?JSON.stringify(c):undefined}); return r.json(); }
 
+
+// ---- Formularios simulados del canal (lo que haría el usuario antes del flujo interno)
+let rapido=false; $("m-saltar").onclick=()=>{rapido=true;};
+const pausa=ms=>sleep(rapido?0:ms);
+async function moverA(el){ const c=$("cursor"), r=el.getBoundingClientRect(); c.style.display="block"; c.style.left=(r.left+r.width*0.6)+"px"; c.style.top=(r.top+r.height*0.55)+"px"; await pausa(750); }
+async function escribir(el,txt){ el.classList.add("foco"); el.textContent=""; if(rapido){el.textContent=txt;} else for(const ch of txt){ el.textContent+=ch; await sleep(28); } await pausa(150); el.classList.remove("foco"); }
+async function clic(btn){ await moverA(btn); btn.classList.add("pulsado"); await pausa(180); btn.classList.remove("pulsado"); }
+async function formulario(f){
+  rapido=false; const m=$("modal");
+  $("m-barra").style.background=f.color; $("m-titulo").textContent=f.titulo; $("m-sist").textContent=f.sistema; $("m-sub").textContent=f.sub;
+  $("m-nota").textContent=f.nota||""; const b=$("m-btn"); b.textContent=f.boton; b.style.background=f.color; b.disabled=false;
+  const t=$("m-toast"); t.style.display="none";
+  $("m-frm").innerHTML=f.campos.map((c,i)=>c.tipo==="check"?`<div class="chk ${c.ancho?"ancho":""}"><i id="mf${i}"></i>${c.l}</div>`:`<div class="${c.ancho?"ancho":""}"><label>${c.l}</label><div class="in" id="mf${i}"></div></div>`).join("");
+  m.classList.add("on"); await pausa(500);
+  for(const [i,c] of f.campos.entries()){
+    const el=$("mf"+i); await moverA(el);
+    if(c.tipo==="check"){ el.classList.add("si"); el.textContent="✓"; await pausa(250); }
+    else { await escribir(el,c.v); if(c.mal) el.classList.add("mal"); }
+  }
+  await clic(b);
+  if(f.doble){ t.style.display="block"; t.style.background="#f3e9fa"; t.style.color="#7b3fa0"; t.textContent="La red tarda en responder y el vendedor vuelve a pulsar: el mismo contrato (misma idOperación) se envía dos veces."; await pausa(1400); await clic(b); }
+  t.style.display="block"; t.style.background="#e9f7ef"; t.style.color="#1f8a4c"; t.textContent=f.ok; b.disabled=true;
+  await pausa(1300); m.classList.remove("on"); $("cursor").style.display="none";
+}
+const FORM_CONTRATO=(id,rep)=>({titulo:"Nuevo contrato de internet hogar",sistema:"CRM · Portal de ventas",color:"#0b6cbd",
+  sub:"El asesor registra la venta; al firmar, el CRM publica el evento ContratoFirmado ("+id+").",
+  campos:[{l:"Cliente (dato de demostración)",v:"Rosa Quispe Mamani"},{l:"Documento",v:"DNI 4•••••12"},
+    {l:"Dirección de instalación",v:"Av. Los Próceres 1250, Dpto. 302 · San Juan de Lurigancho",ancho:1},
+    {l:"Plan",v:"Hogar 600 Mbps · S/ 119 al mes"},{l:"Factibilidad técnica",v:"Con cobertura · CTO-SJL-047"},
+    {tipo:"check",l:"Cliente acepta contrato y política de datos",ancho:1}],
+  boton:"Firmar contrato",nota:"Canal web · AWS → Ingesta en Azure",doble:rep,ok:rep?"Se enviaron 2 solicitudes con la misma idOperación: veamos qué hace el bus.":"Contrato firmado: el evento sale hacia Azure."});
+const FORM_INSTAL=(id,modo)=>({titulo:"Cierre de orden de instalación",sistema:"Field Service · App del técnico",color:"#d4760a",
+  sub:"El técnico termina en el domicilio y cierra la orden; se publica InstalacionCompletada y el orquestador pide la activación al OSS.",
+  campos:[{l:"Orden de trabajo",v:"OT-"+id.slice(5)},{l:"Técnico",v:"J. Huamán · Cuadrilla 12"},
+    {l:"Puerto asignado (inventario)",v:"OLT-SJL-03 / PON 1/2/7 / puerto 14"},{l:"Serie de la ONT",v:"HWTC-9F31A2C7"},
+    {l:"Potencia óptica en la ONT",v:modo==="rechaza"?"−31.4 dBm · fuera de rango":"−19.8 dBm",mal:modo==="rechaza"},{l:"Prueba de velocidad",v:modo==="rechaza"?"Sin sincronismo":"598 / 301 Mbps"},
+    {tipo:"check",l:"Cliente firma conformidad de la instalación",ancho:1}],
+  boton:"Cerrar orden",nota:modo==="timeout"?"El OSS no responderá: veamos la resiliencia":"Field Service → Ingesta en Azure",
+  ok:modo==="rechaza"?"Orden cerrada: el OSS deberá validar la señal antes de activar.":"Orden cerrada: se solicita la activación al OSS."});
+
 $("correr").onclick = async () => {
   const e=ESC[sel]; limpiar(); $("correr").disabled=true; t0=new Date();
   const id="DEMO-"+Math.random().toString(36).slice(2,8).toUpperCase(); $("idserv").textContent="idServicio "+id; $("esperado").textContent=e.txt;
   const alta={idServicio:id,idOperacion:"OP-"+id,plan:"Hogar 600 Mbps"}; if(e.modo) alta.modoOss=e.modo;
-  const reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
+  let reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
   try{
+    clearInterval(reloj);
+    await formulario(FORM_CONTRATO(id,sel==="repetido"));
+    t0=new Date(); reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
     await api("POST","/api/contratos",alta);
     if(sel==="repetido") await api("POST","/api/contratos",alta);
     let instalado=false, estado=null, fin=Date.now()+240000;
@@ -221,7 +291,7 @@ $("correr").onclick = async () => {
       const [tr,st]=await Promise.all([api("GET","/api/traza/"+id),api("GET","/api/estado/"+id)]);
       const nuevos=marcarRepetidos((tr.traza||[]).slice(vistos)); vistos+=nuevos.length; cola.push(...nuevos); bombear();
       estado=st.estado&&st.estado.estado; if(st.cargos!=null) $("cargos").textContent=st.cargos;
-      if(estado==="CONTRATADO"&&!instalado){ instalado=true; await sleep(2500); await api("POST","/api/instalaciones",{idServicio:id,idOperacion:"INST-"+id}); }
+      if(estado==="CONTRATADO"&&!instalado){ instalado=true; await sleep(1500); while(animando||cola.length) await sleep(300); await formulario(FORM_INSTAL(id,e.modo)); await api("POST","/api/instalaciones",{idServicio:id,idOperacion:"INST-"+id}); }
       if(e.fin.includes(estado)){ await sleep(2500); const t2=await api("GET","/api/traza/"+id); cola.push(...marcarRepetidos((t2.traza||[]).slice(vistos))); vistos=(t2.traza||[]).length; bombear();
         while(animando||cola.length) await sleep(300);
         const f=await api("GET","/api/estado/"+id); $("cargos").textContent=f.cargos; const bien=f.cargos===e.cargos;
