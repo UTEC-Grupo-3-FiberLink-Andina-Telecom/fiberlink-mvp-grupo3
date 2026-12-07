@@ -308,8 +308,11 @@ async function ventanaFinal(f){
   m.classList.remove("on"); $("m-saltar").style.display="";
 }
 
+let cbHasta=0;  // hasta cuándo sigue abierto el circuito del OSS (ms epoch)
 $("correr").onclick = async () => {
-  const e=ESC[sel]; limpiar(); $("correr").disabled=true; t0=new Date();
+  const e=ESC[sel];
+  const resta=Math.ceil((cbHasta-Date.now())/1000);
+  if(resta>0&&sel!=="timeout"){ $("veredicto").innerHTML=`<span style="color:var(--alerta)">⏳ El circuito del OSS sigue abierto por la prueba anterior: espera ${resta} s y vuelve a ejecutar.</span>`; return; } limpiar(); $("correr").disabled=true; t0=new Date();
   const id="DEMO-"+Math.random().toString(36).slice(2,8).toUpperCase(); $("idserv").textContent="idServicio "+id; $("esperado").textContent=e.txt;
   const alta={idServicio:id,idOperacion:"OP-"+id,plan:"Hogar 600 Mbps"}; if(e.modo) alta.modoOss=e.modo;
   let reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
@@ -319,6 +322,7 @@ $("correr").onclick = async () => {
     t0=new Date(); reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
     await api("POST","/api/contratos",alta);
     let instalado=false, reconfirmado=false, estado=null, fin=Date.now()+240000;
+    const TERMINALES=["FACTURADO","FALLIDO","PENDIENTE_CONFIRMACION"];
     while(Date.now()<fin){
       const [tr,st]=await Promise.all([api("GET","/api/traza/"+id),api("GET","/api/estado/"+id)]);
       const nuevos=marcarRepetidos((tr.traza||[]).slice(vistos)); vistos+=nuevos.length; cola.push(...nuevos); bombear();
@@ -333,9 +337,17 @@ $("correr").onclick = async () => {
         const f=await api("GET","/api/estado/"+id); $("cargos").textContent=f.cargos; const bien=f.cargos===e.cargos;
         $("veredicto").innerHTML=bien?`<span style="color:var(--ok)">✓ Cumple el escenario: ${ETQ[estado]} · ${f.cargos} cargo(s)</span>`:`<span style="color:var(--mal)">✗ No cumple: ${f.cargos} cargo(s)</span>`;
         if(bien){ await sleep(1200); await ventanaFinal(FINAL[sel](id)); } break; }
+      if(TERMINALES.includes(estado)&&!e.fin.includes(estado)){ while(animando||cola.length) await sleep(300);
+        const motivo=(st.estado&&st.estado.motivo)||"";
+        $("veredicto").innerHTML=motivo.includes("circuito")
+          ?`<span style="color:var(--alerta)">⏳ El circuito del OSS estaba abierto por una prueba anterior: el alta quedó PENDIENTE sin cobro. Espera 1 minuto y vuelve a ejecutar.</span>`
+          :`<span style="color:var(--mal)">✗ Terminó en ${ETQ[estado]||estado}; ${e.txt.toLowerCase()}</span>`;
+        if(motivo.includes("circuito")) cbHasta=Math.max(cbHasta,Date.now()+60000);
+        break; }
       await sleep(1200);
     }
-    if(!e.fin.includes(estado)) $("veredicto").innerHTML='<span style="color:var(--mal)">Tiempo agotado</span>';
+    if(!TERMINALES.includes(estado)) $("veredicto").innerHTML='<span style="color:var(--mal)">Tiempo agotado</span>';
+    if(sel==="timeout"&&estado==="PENDIENTE_CONFIRMACION") cbHasta=Date.now()+60000;
   }catch(err){ $("veredicto").textContent="Error: "+err; }
   clearInterval(reloj); $("correr").disabled=false; salud();
 };
@@ -351,7 +363,9 @@ async function salud(){
       +f("Durable (orquestaciones 2 h)",a.durable&&a.durable.ok,ins||ms(a.durable))
       +f("Table Storage (estado)",a.tablas&&a.tablas.ok,ms(a.tablas))
       +f("Key Vault",a.keyVault&&a.keyVault.ok,ms(a.keyVault))
-      +f("Azure → API del DC (AWS)",a.awsApi&&a.awsApi.ok,ms(a.awsApi));
+      +f("Azure → API del DC (AWS)",a.awsApi&&a.awsApi.ok,ms(a.awsApi))
+      +(a.circuito&&a.circuito.ok?f("Circuit breaker del OSS",!a.circuito.abierto,a.circuito.abierto?"abierto · "+a.circuito.segundos+" s":"cerrado"):"");
+    if(a.circuito&&a.circuito.ok) cbHasta=a.circuito.abierto?Date.now()+a.circuito.segundos*1000:Math.min(cbHasta,Date.now());
     if(!l.error){ h+='<div class="lam"><span style="color:var(--suave)">Lambdas · 15 min</span><span style="color:var(--suave)">llamadas</span><span style="color:var(--suave)">errores</span>'
       +Object.entries(l).map(([n,v])=>`<span>${n}</span><span>${v.invocaciones}</span><span style="color:${v.errores?"#c0392b":"inherit"}">${v.errores}</span>`).join("")+"</div>"; }
     $("salud").innerHTML=h; $("saludhora").textContent=new Date().toLocaleTimeString();

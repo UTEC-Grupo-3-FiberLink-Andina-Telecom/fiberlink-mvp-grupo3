@@ -231,6 +231,19 @@ async def api_salud(req: func.HttpRequest, client: df.DurableOrchestrationClient
     medir("awsApi", aws)
     t0 = time.perf_counter()
     try:
+        from datetime import datetime, timezone
+
+        r = await client.read_entity_state(df.EntityId(*saga.ENTIDAD_CB))
+        st = r.entity_state if r and r.entity_exists else None
+        st = json.loads(st) if isinstance(st, str) else (st or {})
+        hasta = st.get("abierto_hasta")
+        quedan = (datetime.fromisoformat(hasta).replace(tzinfo=timezone.utc) - datetime.now(timezone.utc)).total_seconds() if hasta else 0
+        salud["circuito"] = {"ok": True, "abierto": quedan > 0, "segundos": max(0, round(quedan)),
+                             "ms": round((time.perf_counter() - t0) * 1000)}
+    except Exception as e:  # noqa: BLE001
+        salud["circuito"] = {"ok": False, "error": str(e)[:120]}
+    t0 = time.perf_counter()
+    try:
         extra = await durable()
         salud["durable"] = {"ok": True, "ms": round((time.perf_counter() - t0) * 1000), **extra}
     except Exception as e:  # noqa: BLE001
