@@ -91,7 +91,7 @@
       <h2>Escenarios que cierran el caso</h2>
       <div class="esc sel" data-esc="feliz"><span class="req">HU-201 · ESC-201-P01</span><b>1 · Activación confirmada</b><small>Instalación + OSS confirma → ACTIVO → FACTURADO con 1 cargo</small></div>
       <div class="esc" data-esc="repetido"><span class="req">HU-202 · ESC-202-P01</span><b>2 · Confirmación duplicada del OSS</b><small>Servicio ya activo y cobrado · el OSS reenvía la misma confirmación → se descarta, sigue 1 cargo</small></div>
-      <div class="esc" data-esc="rechaza"><span class="req">HU-201 · ESC-201-N01</span><b>3 · OSS rechaza: puerto ocupado</b><small>Saga compensa: libera el puerto → FALLIDO, 0 cargos, tarea al coordinador</small></div>
+      <div class="esc" data-esc="rechaza"><span class="req">HU-201 · ESC-201-N01</span><b>3 · El OSS rechaza la activación</b><small>Instalación hecha, pero el puerto del inventario ya lo usa otro cliente → no cobra, libera la reserva, FALLIDO</small></div>
       <div class="esc" data-esc="timeout"><span class="req">HU-201 · ESC-201-N02</span><b>4 · OSS no responde</b><small>Reintentos → circuito abierto → PENDIENTE, 0 cargos, alerta al backoffice (espera 1 min antes de otro)</small></div>
       <button id="correr">Ejecutar escenario</button>
     </section>
@@ -277,51 +277,43 @@ const FORM_CONTRATO=(id,rep)=>({titulo:"Nuevo contrato de internet hogar",sistem
 const FORM_INSTAL=(id,modo)=>({titulo:"Cierre de orden de instalación",sistema:"Field Service · App del técnico",color:"#d4760a",
   sub:"El técnico termina en el domicilio y cierra la orden; se publica InstalacionCompletada y el orquestador pide la activación al OSS.",
   campos:[{l:"Orden de trabajo",v:"OT-"+id.slice(5)},{l:"Técnico",v:"J. Huamán · Cuadrilla 12"},
-    {l:"Puerto asignado (inventario)",v:"OLT-SJL-03 / PON 1/2/7 / puerto 14"},{l:"Serie de la ONT",v:"HWTC-9F31A2C7"},
+    {l:"Puerto asignado por inventario",v:"OLT-SJL-03 · PON 1/2/7 · puerto 14"},{l:"Serie de la ONT",v:"HWTC-9F31A2C7"},
     {l:"Potencia óptica en la ONT",v:"−19.8 dBm"},{l:"Serie conectada en la CTO",v:"CTO-SJL-047 · borne 14"},
     {tipo:"check",l:"Cliente firma conformidad de la instalación",ancho:1}],
   boton:"Cerrar orden",nota:"Datos de demostración",
   ok:"Orden cerrada. Estamos activando el servicio; te avisaremos en unos minutos."});
 
 const FINAL={
-  feliz:id=>({color:"#1f8a4c",icono:"✓",titulo:"¡Tu internet ya está activo!",sistema:"Mensaje al cliente",
-    msg:"Hogar 600 Mbps quedó instalado y activado en Av. Los Próceres 1250. Tu primer recibo llegará en tu fecha de facturación.",
+  feliz:id=>({color:"#1f8a4c",icono:"✓",titulo:"Servicio activado y cobrado una sola vez",sistema:"HU-201 · ESC-201-P01",
+    cliente:"¡Bienvenido a FiberLink! Tu internet Hogar 600 Mbps ya está activo. Tu primer recibo llegará en tu fecha de facturación.",
+    dentro:"El técnico cerró la orden y el OSS confirmó la activación. Recién con esa confirmación Facturación registró el cargo.",
+    cubre:"La saga solo cobra después de la confirmación del OSS: no hay cobro sin servicio ni servicio sin cobro.",
     avisos:["✉ Cliente: correo de bienvenida","✉ Asesor y supervisor de ventas: activación confirmada"]}),
-  repetido:id=>({color:"#1f8a4c",icono:"✓",titulo:"Confirmación duplicada descartada",sistema:"Resultado de la prueba",
-    msg:"La segunda confirmación del OSS se reconoció como la misma operación: no hubo otra activación ni otro cobro y el servicio sigue FACTURADO con 1 cargo. El cliente no nota nada en su recibo.",
-    avisos:["• Sin avisos nuevos: no queda nada que conciliar entre CRM, OSS y facturación","• Antes (AS IS): este reenvío generaba un cargo duplicado o una conciliación manual"]}),
-  rechaza:id=>({color:"#c0392b",icono:"!",titulo:"No pudimos activar tu servicio",sistema:"Mensaje al cliente",
-    msg:"El puerto asignado en tu zona resultó ocupado. No se realizó ningún cobro y te llamaremos para reprogramar la conexión con un nuevo puerto.",
-    avisos:["✉ Coordinador de instalaciones: tarea TAR-"+id.slice(5)+" · reasignar puerto y reprogramar","• Se liberó la reserva del puerto y el servicio quedó FALLIDO, sin cargo"]}),
-  timeout:id=>({color:"#c98a00",icono:"⏱",titulo:"Tu activación está en proceso",sistema:"Mensaje al cliente",
-    msg:"La instalación quedó lista, pero la activación está demorando. No se realizará ningún cobro hasta confirmar que tu servicio funciona; te avisaremos apenas esté activo.",
-    avisos:["✉ Backoffice: caso BO-"+id.slice(5)+" · el OSS no responde, revisar con el NOC","• Activación en espera y sin cobro hasta que el OSS confirme"]})
+  repetido:id=>({color:"#1f8a4c",icono:"✓",titulo:"Confirmación duplicada descartada",sistema:"HU-202 · ESC-202-P01",
+    cliente:"Nada cambia para el cliente: su servicio sigue activo y verá un solo cargo en su recibo.",
+    dentro:"El OSS reenvió la misma confirmación (ACT-"+id+") porque no recibió el acuse. No hubo otra visita ni otra activación.",
+    cubre:"El receptor consultó el estado único, reconoció la operación ya activa y descartó el mensaje; Facturación además usa Idempotency-Key. Sigue FACTURADO con 1 cargo.",
+    avisos:["• Sin avisos nuevos: no queda nada que conciliar","• Antes (AS IS): este reenvío generaba un cargo duplicado o una conciliación manual"]}),
+  rechaza:id=>({color:"#c0392b",icono:"!",titulo:"Activación rechazada sin cobro",sistema:"HU-201 · ESC-201-N01",
+    cliente:"Tuvimos un inconveniente al activar tu servicio. No se realizó ningún cobro. Nuestro equipo ya lo está resolviendo y te llamaremos para coordinar.",
+    dentro:"La instalación en casa quedó bien. Al activar, el OSS intentó configurar el servicio en el puerto 14 que indicaba el inventario y la central lo rechazó: ese puerto ya lo usa otro cliente (inventario desactualizado, como describe el caso). Es un rechazo de configuración, no una falla de la instalación.",
+    cubre:"La saga no cobra, deshace lo que reservó (libera el puerto en inventario) y deja el servicio FALLIDO con 0 cargos. El coordinador recibe la tarea de asignar un puerto libre y reprogramar.",
+    avisos:["✉ Coordinador de instalaciones: tarea TAR-"+id.slice(5)+" · asignar puerto libre y reprogramar","• Antes (AS IS): facturación cobraba por el alta comercial y el cliente veía un recibo sin poder navegar"]}),
+  timeout:id=>({color:"#c98a00",icono:"⏱",titulo:"Activación pendiente sin cobro",sistema:"HU-201 · ESC-201-N02",
+    cliente:"Tu instalación está lista y estamos terminando de activar tu servicio. No se realizará ningún cobro hasta que funcione; te avisaremos apenas esté listo.",
+    dentro:"El OSS no respondió a 3 intentos de activación. Para no insistir sobre un sistema caído se abrió el circuito por 60 s.",
+    cubre:"El alta queda PENDIENTE con 0 cargos: no se cobra a ciegas ni se deshace la instalación. El backoffice revisa con el NOC y la orquestación sigue abierta.",
+    avisos:["✉ Backoffice: caso BO-"+id.slice(5)+" · el OSS no responde, revisar con el NOC","• Antes (AS IS): el CRM marcaba la orden completada mientras facturación quedaba pendiente"]})
 };
-async function ventana(c){
-  const m=$("modal"); $("m-barra").style.background=c.color; $("m-titulo").textContent=c.titulo; $("m-sist").textContent=c.sistema;
-  $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=c.nota||""; $("m-saltar").style.display="none";
-  $("m-frm").innerHTML=`<div class="ancho">${c.html}</div>`; const b=$("m-btn"); b.textContent=c.boton; b.style.background=c.color; b.disabled=false;
-  m.classList.add("on"); await new Promise(ok=>{ b.onclick=()=>{ b.onclick=null; ok(); }; });
-  m.classList.remove("on"); $("m-saltar").style.display="";
-}
-const fila=(k,v)=>`<div style="display:grid;grid-template-columns:150px 1fr;gap:8px;padding:5px 0;border-bottom:1px dashed #e3e8ef"><b style="color:var(--suave);font-size:.88em">${k}</b><span>${v}</span></div>`;
-const PRE_REP=id=>({color:"#7b3fa0",titulo:"Escenario 2 · Confirmación duplicada del OSS",sistema:"HU-202 · ESC-202-P01",boton:"1 · Preparar la precondición",
-  nota:"Paso 1 de 2",
-  html:`<p style="margin:0 0 10px">El anexo del caso describe que la confirmación del OSS a veces <b>llega duplicada</b>: hubo <b>una sola visita y una sola activación</b>, pero la integración reenvía el mismo mensaje «ServicioActivado». Hoy eso produce un segundo cobro o una conciliación manual.</p>`
-   +fila("Precondición","Un servicio ya activo y cobrado. Lo preparamos en rápido y sin formularios: no es lo que se evalúa.")
-   +fila("Prueba","El OSS reenvía la confirmación de la misma operación (ACT-"+id+").")
-   +fila("Esperado","No se repite la activación ni el cobro; el estado no cambia; sigue 1 cargo.")});
-const PRUEBA_REP=(id,c)=>({color:"#7b3fa0",titulo:"Prueba · el OSS reenvía la misma confirmación",sistema:"Evento de sistema, sin intervención humana",boton:"2 · Enviar la confirmación repetida",
-  nota:"Paso 2 de 2",
-  html:fila("Situación actual","Servicio "+id+" en <b>FACTURADO</b> con <b>"+c+" cargo</b>. El técnico ya se fue; no habrá otra visita.")
-   +fila("Qué ocurre","El OSS no recibió el acuse y vuelve a publicar «ServicioActivado · ACT-"+id+"».")
-   +fila("Cómo lo cubrimos","1) El receptor consulta el <b>estado único</b> antes de actuar: si la operación ya está activa, descarta el mensaje (consumidor idempotente).<br>2) Respaldo: Facturación registra el cargo con <b>Idempotency-Key</b>, así que un segundo intento tampoco cobraría.")});
 async function ventanaFinal(f){
   rapido=false; const m=$("modal"); $("m-barra").style.background=f.color; $("m-titulo").textContent=f.titulo; $("m-sist").textContent=f.sistema;
   $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=""; $("m-saltar").style.display="none";
-  $("m-frm").innerHTML=`<div class="ancho" style="display:flex;gap:16px;align-items:flex-start"><div style="flex:none;width:54px;height:54px;border-radius:50%;background:${f.color};color:#fff;font-size:30px;font-weight:700;display:flex;align-items:center;justify-content:center">${f.icono}</div>
-    <div><p style="margin:2px 0 12px;font-size:1.08em">${f.msg}</p><div style="font-size:.8em;color:var(--suave);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">Avisos y acciones</div>
-    ${f.avisos.map(a=>`<div style="font-size:.92em;padding:2px 0">${a}</div>`).join("")}</div></div>`;
+  const et=t=>`<div style="font-size:.78em;color:var(--suave);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:10px 0 3px">${t}</div>`;
+  $("m-frm").innerHTML=`<div class="ancho" style="display:flex;gap:16px;align-items:flex-start"><div style="flex:none;width:50px;height:50px;border-radius:50%;background:${f.color};color:#fff;font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center">${f.icono}</div>
+    <div style="flex:1">${et("Lo que ve el cliente")}<div style="background:#f4f7fb;border-left:4px solid ${f.color};border-radius:6px;padding:8px 12px;font-size:1.05em">«${f.cliente}»</div>
+    ${et("Qué pasó por dentro")}<div style="font-size:.93em">${f.dentro}</div>
+    ${et("Cómo lo cubrimos")}<div style="font-size:.93em">${f.cubre}</div>
+    ${et("Avisos y acciones")}${f.avisos.map(a=>`<div style="font-size:.9em;padding:1px 0">${a}</div>`).join("")}</div></div>`;
   const b=$("m-btn"); b.textContent="Cerrar"; b.style.background=f.color; b.disabled=false;
   m.classList.add("on");
   await new Promise(ok=>{ b.onclick=()=>{ b.onclick=null; ok(); }; });
