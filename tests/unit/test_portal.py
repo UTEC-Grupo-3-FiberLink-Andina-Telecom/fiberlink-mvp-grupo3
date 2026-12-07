@@ -61,3 +61,14 @@ def test_traza_y_salud_pasan_por_la_lambda(monkeypatch):
     assert traza["traza"][0]["paso"] == "ingesta"
     salud = json.loads(m.handler(_ev("GET", "/api/salud"), None)["body"])
     assert salud["azure"]["funcion"]["ok"] and salud["lambdas"]["oss"]["invocaciones"] == 3
+
+
+def test_consola_define_las_ventanas_de_los_4_escenarios():
+    import pathlib
+    import re
+
+    html = (pathlib.Path(__file__).parents[2] / "src/aws/portal/index.html").read_text(encoding="utf-8")
+    for nombre in ("ventana", "ventanaFinal", "formulario", "separador"):
+        assert re.search(rf"function {nombre}\(", html), nombre
+    for nombre in ("PRE_REP", "PRUEBA_REP", "FINAL", "FORM_CONTRATO", "FORM_INSTAL"):
+        assert f"const {nombre}=" in html, nombre

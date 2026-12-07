@@ -305,6 +305,25 @@ const FINAL={
     cubre:"El alta queda PENDIENTE con 0 cargos: no se cobra a ciegas ni se deshace la instalación. El backoffice revisa con el NOC y la orquestación sigue abierta.",
     avisos:["✉ Backoffice: caso BO-"+id.slice(5)+" · el OSS no responde, revisar con el NOC","• Antes (AS IS): el CRM marcaba la orden completada mientras facturación quedaba pendiente"]})
 };
+async function ventana(c){
+  const m=$("modal"); $("m-barra").style.background=c.color; $("m-titulo").textContent=c.titulo; $("m-sist").textContent=c.sistema;
+  $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=c.nota||""; $("m-saltar").style.display="none";
+  $("m-frm").innerHTML=`<div class="ancho">${c.html}</div>`; const b=$("m-btn"); b.textContent=c.boton; b.style.background=c.color; b.disabled=false;
+  m.classList.add("on"); await new Promise(ok=>{ b.onclick=()=>{ b.onclick=null; ok(); }; });
+  m.classList.remove("on"); $("m-saltar").style.display="";
+}
+const fila=(k,v)=>`<div style="display:grid;grid-template-columns:150px 1fr;gap:8px;padding:5px 0;border-bottom:1px dashed #e3e8ef"><b style="color:var(--suave);font-size:.88em">${k}</b><span>${v}</span></div>`;
+const PRE_REP=id=>({color:"#7b3fa0",titulo:"Escenario 2 · Confirmación duplicada del OSS",sistema:"HU-202 · ESC-202-P01",boton:"1 · Preparar la precondición",
+  nota:"Paso 1 de 2",
+  html:`<p style="margin:0 0 10px">El anexo del caso describe que la confirmación del OSS a veces <b>llega duplicada</b>: hubo <b>una sola visita y una sola activación</b>, pero la integración reenvía el mismo mensaje «ServicioActivado». Hoy eso produce un segundo cobro o una conciliación manual.</p>`
+   +fila("Precondición","Un servicio ya activo y cobrado. Lo preparamos en rápido y sin formularios: no es lo que se evalúa.")
+   +fila("Prueba","El OSS reenvía la confirmación de la misma operación (ACT-"+id+").")
+   +fila("Esperado","No se repite la activación ni el cobro; el estado no cambia; sigue 1 cargo.")});
+const PRUEBA_REP=(id,c)=>({color:"#7b3fa0",titulo:"Prueba · el OSS reenvía la misma confirmación",sistema:"Evento de sistema, sin intervención humana",boton:"2 · Enviar la confirmación repetida",
+  nota:"Paso 2 de 2",
+  html:fila("Situación actual","Servicio "+id+" en <b>FACTURADO</b> con <b>"+c+" cargo</b>. El técnico ya se fue; no habrá otra visita.")
+   +fila("Qué ocurre","El OSS no recibió el acuse y vuelve a publicar «ServicioActivado · ACT-"+id+"».")
+   +fila("Cómo lo cubrimos","1) El receptor consulta el <b>estado único</b> antes de actuar: si la operación ya está activa, descarta el mensaje (consumidor idempotente).<br>2) Respaldo: Facturación registra el cargo con <b>Idempotency-Key</b>, así que un segundo intento tampoco cobraría.")});
 async function ventanaFinal(f){
   rapido=false; const m=$("modal"); $("m-barra").style.background=f.color; $("m-titulo").textContent=f.titulo; $("m-sist").textContent=f.sistema;
   $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=""; $("m-saltar").style.display="none";
