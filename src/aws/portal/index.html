@@ -302,9 +302,9 @@ async function ventanaFinal(f){
   $("m-frm").innerHTML=`<div class="ancho" style="display:flex;gap:16px;align-items:flex-start"><div style="flex:none;width:54px;height:54px;border-radius:50%;background:${f.color};color:#fff;font-size:30px;font-weight:700;display:flex;align-items:center;justify-content:center">${f.icono}</div>
     <div><p style="margin:2px 0 12px;font-size:1.08em">${f.msg}</p><div style="font-size:.8em;color:var(--suave);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">Avisos y acciones</div>
     ${f.avisos.map(a=>`<div style="font-size:.92em;padding:2px 0">${a}</div>`).join("")}</div></div>`;
-  const b=$("m-btn"); b.textContent="Entendido"; b.style.background=f.color; b.disabled=false;
+  const b=$("m-btn"); b.textContent="Cerrar"; b.style.background=f.color; b.disabled=false;
   m.classList.add("on");
-  await new Promise(ok=>{ const fin=()=>{clearTimeout(tm); b.onclick=null; ok();}; const tm=setTimeout(fin,9000); b.onclick=fin; });
+  await new Promise(ok=>{ b.onclick=()=>{ b.onclick=null; ok(); }; });
   m.classList.remove("on"); $("m-saltar").style.display="";
 }
 
