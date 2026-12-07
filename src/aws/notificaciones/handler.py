@@ -1,6 +1,7 @@
 """Avisos por rol: publica en Amazon SNS (suscripción por correo).
 
-Fallas -> mesa de ayuda (con ticket); activaciones confirmadas -> supervisor de ventas y asesor.
+Según HU-201: sin confirmación del OSS -> backoffice (caso BO-); rechazo del OSS -> coordinador de
+instalaciones (tarea TAR- de reasignación de puerto); activación confirmada -> supervisor de ventas y asesor.
 En el MVP todos los roles llegan a los correos del equipo; en producción cada rol tiene su lista.
 """
 import json
@@ -11,21 +12,22 @@ import boto3
 _sns = None
 
 ROLES = {
-    "mesa_ayuda": "Mesa de ayuda",
-    "supervisor": "Supervisor de ventas y asesor",
+    "backoffice": ("Backoffice", "BO-"),
+    "coordinador": ("Coordinador de instalaciones", "TAR-"),
+    "supervisor": ("Supervisor de ventas y asesor", ""),
 }
 
 
 def armar(body: dict) -> tuple[str, str]:
     ids = body.get("idServicio", "")
     destino = body.get("destino") or body.get("tipo", "aviso")
-    rol = ROLES.get(destino, "Operaciones")
+    rol, prefijo = ROLES.get(destino, ("Operaciones", ""))
     texto = body.get("texto", "")
-    if destino == "mesa_ayuda":
-        ticket = "INC-" + ids.split("-")[-1]
-        asunto = f"[{rol}] Ticket {ticket} · revisar activación {ids}"
-        cuerpo = (f"Para: {rol}\nTicket: {ticket}\nServicio: {ids}\n\n{texto}\n\n"
-                  "No se cobró al cliente. Acción: revisar y contactar al cliente para reprogramar.")
+    if prefijo:
+        ticket = prefijo + ids.split("-")[-1]
+        asunto = f"[{rol}] Caso {ticket} · revisar activación {ids}"
+        cuerpo = (f"Para: {rol}\nCaso: {ticket}\nServicio: {ids}\n\n{texto}\n\n"
+                  "No se cobró al cliente.")
     elif destino == "supervisor":
         asunto = f"[{rol}] Activación confirmada · {ids}"
         cuerpo = f"Para: {rol}\nServicio: {ids}\n\n{texto}"

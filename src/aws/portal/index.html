@@ -89,9 +89,9 @@
     <section class="card" style="flex:1;overflow:hidden">
       <h2>Escenarios que cierran el caso</h2>
       <div class="esc sel" data-esc="feliz"><span class="req">HU-201 · ESC-201-P01</span><b>1 · Activación confirmada</b><small>Instalación + OSS confirma → ACTIVO → FACTURADO con 1 cargo</small></div>
-      <div class="esc" data-esc="repetido"><span class="req">HU-202 · ESC-202-P01</span><b>2 · Evento repetido</b><small>El contrato llega 2 veces → se procesa una vez, 1 cargo</small></div>
-      <div class="esc" data-esc="rechaza"><span class="req">HU-201 · ESC-201-N01</span><b>3 · OSS rechaza</b><small>Saga compensa: libera el puerto → FALLIDO, 0 cargos</small></div>
-      <div class="esc" data-esc="timeout"><span class="req">HU-201 · ESC-201-N02</span><b>4 · OSS no responde</b><small>Reintentos → circuito abierto → PENDIENTE + alerta, 0 cargos (espera 1 min antes de otro)</small></div>
+      <div class="esc" data-esc="repetido"><span class="req">HU-202 · ESC-202-P01</span><b>2 · Confirmación repetida</b><small>Tras el cobro, el OSS confirma otra vez → se descarta, sigue 1 cargo</small></div>
+      <div class="esc" data-esc="rechaza"><span class="req">HU-201 · ESC-201-N01</span><b>3 · OSS rechaza: puerto ocupado</b><small>Saga compensa: libera el puerto → FALLIDO, 0 cargos, tarea al coordinador</small></div>
+      <div class="esc" data-esc="timeout"><span class="req">HU-201 · ESC-201-N02</span><b>4 · OSS no responde</b><small>Reintentos → circuito abierto → PENDIENTE, 0 cargos, alerta al backoffice (espera 1 min antes de otro)</small></div>
       <button id="correr">Ejecutar escenario</button>
     </section>
     <section class="card">
@@ -168,7 +168,7 @@ $("pasos").innerHTML = ESTADOS.map(e=>`<div class="paso" id="p-${e}">${ETQ[e]}</
 const COLOR={ok:"#1f8a4c",rechazo:"#c0392b",falla:"#c98a00",repetido:"#7b3fa0",descartado:"#c0392b",ida:"#0b6cbd"};
 const ESC = {
   feliz:{fin:["FACTURADO"],cargos:1,txt:"Esperado: FACTURADO · 1 cargo"},
-  repetido:{fin:["FACTURADO"],cargos:1,txt:"Esperado: FACTURADO · 1 cargo"},
+  repetido:{fin:["FACTURADO"],cargos:1,txt:"Esperado: FACTURADO · 1 cargo tras la confirmación repetida",reconfirma:true},
   rechaza:{fin:["FALLIDO"],cargos:0,txt:"Esperado: FALLIDO · 0 cargos",modo:"rechaza"},
   timeout:{fin:["PENDIENTE_CONFIRMACION"],cargos:0,txt:"Esperado: PENDIENTE · 0 cargos",modo:"timeout"}
 };
@@ -197,11 +197,11 @@ const NOMBRE={ingesta:"Ingesta",receptor:"Receptor",duplicado:"Receptor",orquest
 
 async function animar(ev){
   const r=ev.resultado||"ok", col=COLOR[r]||COLOR.ok;
-  if(ev.paso==="ingesta"){ marcar("web","on"); await ruta(["web_ing"],COLOR.ida); marcar("ing","on",ev.detalle.startsWith("Contrato")?"✓ contrato":"✓ instalación");
+  if(ev.paso==="ingesta"){ marcar("web","on"); await ruta(["web_ing"],COLOR.ida); marcar("ing","on",ev.detalle.startsWith("Contrato")?"✓ contrato":ev.detalle.startsWith("Servicio")?"⟲ OSS confirma otra vez":"✓ instalación");
     if(ev.repetido){ await ruta(["ing_sb"],COLOR.descartado); marcar("sb","mal","✗ duplicado (MessageId)",COLOR.mal); }
     else { await ruta(["ing_sb"],COLOR.ida); marcar("sb","on"); } }
   else if(ev.paso==="receptor"){ await ruta(["sb_rx"],COLOR.ida); marcar("rx","on","✓ recibido"); }
-  else if(ev.paso==="duplicado"){ await ruta(["sb_rx"],COLOR.descartado); marcar("rx","mal","✗ duplicado descartado",COLOR.mal); }
+  else if(ev.paso==="duplicado"){ await ruta(["sb_rx"],COLOR.descartado); marcar("rx","mal","✗ ya activo: se descarta",COLOR.mal); marcar("fac","ok","✓ 1 solo cargo",COLOR.ok); }
   else if(ev.paso==="orquestador"){ await ruta(["rx_orq"],COLOR.ida); marcar("orq","on",ev.detalle.startsWith("saga")?"▶ saga iniciada":"▶ instalación"); }
   else if(ev.paso==="estado"){ const e=ev.detalle.split(" ")[0]; await ruta(["orq_est"],COLOR.ida); marcar("est","on",ETQ[e]||e,"#0b6cbd"); pintarEstado(e);
     if(e==="PENDIENTE_CONFIRMACION"){ await ruta(["orq_cb"],COLOR.mal); marcar("cb","mal","⚡ abierto 60 s",COLOR.mal); } }
@@ -211,7 +211,7 @@ async function animar(ev){
     if(ev.paso==="inventario_libera"&&r==="ok"){ marcar(n,"alerta","↩ puerto liberado",COLOR.falla); } else
     marcar(n,{ok:"ok",rechazo:"mal",falla:"alerta",repetido:"rep"}[r],t,col);
     if(r==="falla"){ marcar("act","alerta","↻ reintento",COLOR.falla); }
-    if(ev.paso==="notificacion"&&r==="ok"){ if(ev.detalle.includes("confirmada")) marcar("ntf","ok","✓ supervisor y cliente",COLOR.ok); else marcar("ntf","alerta","⚠ ticket a mesa de ayuda",COLOR.falla); } }
+    if(ev.paso==="notificacion"&&r==="ok"){ if(ev.detalle.includes("confirmada")) marcar("ntf","ok","✓ supervisor y cliente",COLOR.ok); else marcar("ntf","alerta",ev.detalle.includes("rechazada")?"⚠ tarea al coordinador":"⚠ alerta al backoffice",COLOR.falla); } }
 }
 const VISTOS=new Set();
 function pintarEstado(e){
@@ -270,7 +270,7 @@ const FORM_INSTAL=(id,modo)=>({titulo:"Cierre de orden de instalación",sistema:
   sub:"El técnico termina en el domicilio y cierra la orden; se publica InstalacionCompletada y el orquestador pide la activación al OSS.",
   campos:[{l:"Orden de trabajo",v:"OT-"+id.slice(5)},{l:"Técnico",v:"J. Huamán · Cuadrilla 12"},
     {l:"Puerto asignado (inventario)",v:"OLT-SJL-03 / PON 1/2/7 / puerto 14"},{l:"Serie de la ONT",v:"HWTC-9F31A2C7"},
-    {l:"Potencia óptica en la ONT",v:modo==="rechaza"?"−31.4 dBm · fuera de rango":"−19.8 dBm",mal:modo==="rechaza"},{l:"Prueba de velocidad",v:modo==="rechaza"?"Sin sincronismo":"598 / 301 Mbps"},
+    {l:"Potencia óptica en la ONT",v:"−19.8 dBm"},{l:"Serie conectada en la CTO",v:"CTO-SJL-047 · borne 14"},
     {tipo:"check",l:"Cliente firma conformidad de la instalación",ancho:1}],
   boton:"Cerrar orden",nota:"Datos de demostración",
   ok:"Orden cerrada. Estamos activando el servicio; te avisaremos en unos minutos."});
@@ -279,16 +279,23 @@ const FINAL={
   feliz:id=>({color:"#1f8a4c",icono:"✓",titulo:"¡Tu internet ya está activo!",sistema:"Mensaje al cliente",
     msg:"Hogar 600 Mbps quedó instalado y activado en Av. Los Próceres 1250. Tu primer recibo llegará en tu fecha de facturación.",
     avisos:["✉ Cliente: correo de bienvenida","✉ Asesor y supervisor de ventas: activación confirmada"]}),
-  repetido:id=>({color:"#1f8a4c",icono:"✓",titulo:"Este contrato ya está registrado",sistema:"Mensaje al asesor y al cliente",
-    msg:"El contrato OP-"+id+" ya había sido ingresado: el segundo envío no creó otro pedido ni otro cobro. El servicio quedó activo con un solo cargo.",
-    avisos:["✉ Cliente: correo de bienvenida (una sola vez)","✉ Asesor y supervisor de ventas: activación confirmada","• El segundo envío se descartó automáticamente"]}),
+  repetido:id=>({color:"#1f8a4c",icono:"✓",titulo:"¡Tu internet ya está activo!",sistema:"Mensaje al cliente",
+    msg:"Hogar 600 Mbps quedó activado. Verás un solo cargo en tu recibo.",
+    avisos:["✉ Cliente: correo de bienvenida (una sola vez)","✉ Asesor y supervisor de ventas: activación confirmada","• El OSS repitió la confirmación: se reconoció la misma operación y no se cobró de nuevo"]}),
   rechaza:id=>({color:"#c0392b",icono:"!",titulo:"No pudimos activar tu servicio",sistema:"Mensaje al cliente",
-    msg:"Detectamos un problema de señal en la instalación. No se realizó ningún cobro y un técnico te llamará para reprogramar la visita.",
-    avisos:["✉ Mesa de ayuda: ticket INC-"+id.slice(5)+" · revisar la señal óptica y reprogramar","• El puerto reservado quedó libre para otro cliente"]}),
+    msg:"El puerto asignado en tu zona resultó ocupado. No se realizó ningún cobro y te llamaremos para reprogramar la conexión con un nuevo puerto.",
+    avisos:["✉ Coordinador de instalaciones: tarea TAR-"+id.slice(5)+" · reasignar puerto y reprogramar","• Se liberó la reserva del puerto y el servicio quedó FALLIDO, sin cargo"]}),
   timeout:id=>({color:"#c98a00",icono:"⏱",titulo:"Tu activación está en proceso",sistema:"Mensaje al cliente",
     msg:"La instalación quedó lista, pero la activación está demorando. No se realizará ningún cobro hasta confirmar que tu servicio funciona; te avisaremos apenas esté activo.",
-    avisos:["✉ Mesa de ayuda: ticket INC-"+id.slice(5)+" · el sistema de activación no responde","• Activación en espera y sin cobro hasta que el sistema responda"]})
+    avisos:["✉ Backoffice: caso BO-"+id.slice(5)+" · el OSS no responde, revisar con el NOC","• Activación en espera y sin cobro hasta que el OSS confirme"]})
 };
+async function aviso(txt){
+  const m=$("modal"); $("m-barra").style.background="#7b3fa0"; $("m-titulo").textContent="Respuesta repetida del OSS"; $("m-sist").textContent="Evento de sistema";
+  $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=""; $("m-saltar").style.display="none";
+  $("m-frm").innerHTML=`<div class="ancho" style="font-size:1.05em">⟲ ${txt}</div>`; const b=$("m-btn"); b.textContent="Ver qué pasa"; b.style.background="#7b3fa0"; b.disabled=false;
+  m.classList.add("on"); await new Promise(ok=>{ const fin=()=>{clearTimeout(tm); b.onclick=null; ok();}; const tm=setTimeout(fin,3500); b.onclick=fin; });
+  m.classList.remove("on"); $("m-saltar").style.display="";
+}
 async function ventanaFinal(f){
   rapido=false; const m=$("modal"); $("m-barra").style.background=f.color; $("m-titulo").textContent=f.titulo; $("m-sist").textContent=f.sistema;
   $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=""; $("m-saltar").style.display="none";
@@ -308,16 +315,19 @@ $("correr").onclick = async () => {
   let reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
   try{
     clearInterval(reloj);
-    await formulario(FORM_CONTRATO(id,sel==="repetido"));
+    await formulario(FORM_CONTRATO(id,false));
     t0=new Date(); reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
     await api("POST","/api/contratos",alta);
-    if(sel==="repetido") await api("POST","/api/contratos",alta);
-    let instalado=false, estado=null, fin=Date.now()+240000;
+    let instalado=false, reconfirmado=false, estado=null, fin=Date.now()+240000;
     while(Date.now()<fin){
       const [tr,st]=await Promise.all([api("GET","/api/traza/"+id),api("GET","/api/estado/"+id)]);
       const nuevos=marcarRepetidos((tr.traza||[]).slice(vistos)); vistos+=nuevos.length; cola.push(...nuevos); bombear();
       estado=st.estado&&st.estado.estado; if(st.cargos!=null) $("cargos").textContent=st.cargos;
       if(estado==="CONTRATADO"&&!instalado){ instalado=true; await sleep(1500); while(animando||cola.length) await sleep(300); await formulario(FORM_INSTAL(id,e.modo)); await api("POST","/api/instalaciones",{idServicio:id,idOperacion:"INST-"+id}); }
+      if(e.fin.includes(estado)&&e.reconfirma&&!reconfirmado){ reconfirmado=true; while(animando||cola.length) await sleep(300);
+        await aviso("El OSS vuelve a enviar «ServicioActivado» para la misma operación (respuesta duplicada).");
+        await api("POST","/api/confirmaciones",{idServicio:id,idOperacion:"ACT-"+id});
+        for(let k=0;k<20;k++){ const tr=await api("GET","/api/traza/"+id); if((tr.traza||[]).some(x=>x.paso==="duplicado")) break; await sleep(1500); } }
       if(e.fin.includes(estado)){ await sleep(2500); const t2=await api("GET","/api/traza/"+id); cola.push(...marcarRepetidos((t2.traza||[]).slice(vistos))); vistos=(t2.traza||[]).length; bombear();
         while(animando||cola.length) await sleep(300);
         const f=await api("GET","/api/estado/"+id); $("cargos").textContent=f.cargos; const bien=f.cargos===e.cargos;

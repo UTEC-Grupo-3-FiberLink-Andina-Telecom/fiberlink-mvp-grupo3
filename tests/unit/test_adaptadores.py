@@ -18,8 +18,8 @@ def test_2xx_ok_y_envia_api_key_e_idempotencia():
 
 @responses.activate
 def test_4xx_es_rechazo_de_negocio():
-    responses.post(f"{URL}/oss/activaciones", json={"motivo": "Puerto sin señal óptica"}, status=422)
-    assert Adaptador(URL, "k").post("oss/activaciones", {}) == {"ok": False, "motivo": "Puerto sin señal óptica"}
+    responses.post(f"{URL}/oss/activaciones", json={"motivo": "Puerto ocupado"}, status=422)
+    assert Adaptador(URL, "k").post("oss/activaciones", {}) == {"ok": False, "motivo": "Puerto ocupado"}
 
 
 @responses.activate

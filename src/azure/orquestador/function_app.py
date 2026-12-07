@@ -46,7 +46,7 @@ def _adp():
 
 
 # 0) Ingesta HTTP: reemplaza a API Management; publica en el bus con MessageId = idOperacion
-@app.route(route="{evento:regex(^(contratos|instalaciones)$)}", methods=["POST"])
+@app.route(route="{evento:regex(^(contratos|instalaciones|confirmaciones)$)}", methods=["POST"])
 def ingesta(req: func.HttpRequest) -> func.HttpResponse:
     from azure.identity import DefaultAzureCredential
     from azure.servicebus import ServiceBusClient, ServiceBusMessage
@@ -54,7 +54,8 @@ def ingesta(req: func.HttpRequest) -> func.HttpResponse:
     cuerpo = req.get_json()
     if not cuerpo.get("idOperacion") or not cuerpo.get("idServicio"):
         return func.HttpResponse('{"error":"idOperacion e idServicio son obligatorios"}', status_code=400, mimetype="application/json")
-    etiqueta = "ContratoFirmado" if req.route_params["evento"] == "contratos" else "InstalacionCompletada"
+    etiqueta = {"contratos": "ContratoFirmado", "instalaciones": "InstalacionCompletada",
+                "confirmaciones": "ServicioActivado"}[req.route_params["evento"]]
     registrar_traza(cuerpo["idServicio"], "ingesta", f"{etiqueta} · {cuerpo['idOperacion']}")  # antes del envío: orden real
     with ServiceBusClient(os.environ["SB__fullyQualifiedNamespace"], DefaultAzureCredential()) as sb:
         with sb.get_topic_sender("alta-eventos") as tx:
@@ -77,6 +78,13 @@ async def receptor(msg: func.ServiceBusMessage, client: df.DurableOrchestrationC
             return
         await client.start_new("orquestador_alta", instance_id=ids, client_input=evento)
         registrar_traza(ids, "orquestador", "saga iniciada")
+    elif tipo == "ServicioActivado":
+        # HU-202 ESC-202-P01: el OSS repite la confirmación de una operación que ya registró su cargo
+        actual = (leer_estado(ids) or {}).get("estado")
+        if actual in ("ACTIVO", "FACTURADO"):
+            registrar_traza(ids, "duplicado", f"{op} · confirmación repetida: el servicio ya está {actual}, sin otro cargo", "descartado")
+        else:
+            registrar_traza(ids, "duplicado", f"{op} · confirmación sin orden en espera ({actual}): se guarda como evidencia", "descartado")
     elif tipo == "InstalacionCompletada":
         await client.raise_event(ids, "InstalacionCompletada", evento)
         registrar_traza(ids, "orquestador", "instalación recibida")

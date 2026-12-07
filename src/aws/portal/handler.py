@@ -96,7 +96,7 @@ def handler(event, context):
             "__CW_URL__", os.environ.get("CW_URL", "#")
         )
         return _r(200, pagina, "text/html; charset=utf-8")
-    if metodo == "POST" and ruta in ("/api/contratos", "/api/instalaciones"):
+    if metodo == "POST" and ruta in ("/api/contratos", "/api/instalaciones", "/api/confirmaciones"):
         cuerpo = json.loads(event.get("body") or "{}")
         if not str(cuerpo.get("idServicio", "")).startswith("DEMO-"):
             return _r(400, {"error": "idServicio debe empezar con DEMO-"})

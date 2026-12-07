@@ -50,13 +50,16 @@ def test_1_alta_feliz_un_solo_cargo():
     assert cargos(a["idServicio"]) == 1
 
 
-def test_2_evento_repetido_no_cobra_dos_veces():
+def test_2_confirmacion_repetida_no_cobra_dos_veces():
+    """HU-202 ESC-202-P01: el OSS repite la confirmación de una operación que ya registró su cargo."""
     a = alta()
     enviar("contratos", a)
-    enviar("contratos", a)  # mismo idOperacion: el bus y el receptor lo descartan
     time.sleep(10)
     enviar("instalaciones", {"idServicio": a["idServicio"], "idOperacion": f"INST-{a['idServicio']}"})
     esperar(a["idServicio"], {"FACTURADO"})
+    enviar("confirmaciones", {"idServicio": a["idServicio"], "idOperacion": f"ACT-{a['idServicio']}"})
+    time.sleep(15)
+    assert esperar(a["idServicio"], {"FACTURADO"}, limite=20) == "FACTURADO"
     assert cargos(a["idServicio"]) == 1
 
 

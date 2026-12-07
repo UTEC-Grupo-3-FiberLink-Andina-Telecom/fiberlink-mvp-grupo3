@@ -7,10 +7,15 @@ notif = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(notif)
 
 
-def test_falla_va_a_mesa_de_ayuda_con_ticket():
-    asunto, cuerpo = notif.armar({"idServicio": "DEMO-AB12CD", "destino": "mesa_ayuda", "texto": "OSS sin respuesta"})
-    assert asunto.startswith("[Mesa de ayuda] Ticket INC-AB12CD")
+def test_sin_confirmacion_va_a_backoffice():
+    asunto, cuerpo = notif.armar({"idServicio": "DEMO-AB12CD", "destino": "backoffice", "texto": "OSS sin respuesta"})
+    assert asunto.startswith("[Backoffice] Caso BO-AB12CD")
     assert "No se cobró" in cuerpo
+
+
+def test_rechazo_va_al_coordinador_de_instalaciones():
+    asunto, _ = notif.armar({"idServicio": "DEMO-AB12CD", "destino": "coordinador", "texto": "Puerto ocupado"})
+    assert asunto.startswith("[Coordinador de instalaciones] Caso TAR-AB12CD")
 
 
 def test_exito_va_al_supervisor():

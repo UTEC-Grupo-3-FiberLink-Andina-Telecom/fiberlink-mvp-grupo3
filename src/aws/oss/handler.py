@@ -13,7 +13,7 @@ def handler(event, context):
         time.sleep(int(body.get("demoraSeg", 10)))
         return _r(504, {"motivo": "OSS sin respuesta"})
     if modo == "rechaza":
-        return _r(422, {"motivo": "Puerto sin señal óptica"})
+        return _r(422, {"motivo": "Puerto ocupado"})
     return _r(200, {"idServicio": body.get("idServicio"), "activo": True})
 
 
