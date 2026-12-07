@@ -211,7 +211,7 @@ async function animar(ev){
     if(ev.paso==="inventario_libera"&&r==="ok"){ marcar(n,"alerta","↩ puerto liberado",COLOR.falla); } else
     marcar(n,{ok:"ok",rechazo:"mal",falla:"alerta",repetido:"rep"}[r],t,col);
     if(r==="falla"){ marcar("act","alerta","↻ reintento",COLOR.falla); }
-    if(ev.paso==="notificacion"&&ev.detalle.toLowerCase().includes("oss")){ marcar("ntf","alerta","⚠ alerta al backoffice",COLOR.falla); } }
+    if(ev.paso==="notificacion"&&r==="ok"){ if(ev.detalle.includes("confirmada")) marcar("ntf","ok","✓ supervisor y cliente",COLOR.ok); else marcar("ntf","alerta","⚠ ticket a mesa de ayuda",COLOR.falla); } }
 }
 const VISTOS=new Set();
 function pintarEstado(e){
@@ -255,8 +255,8 @@ async function formulario(f){
     else { await escribir(el,c.v); if(c.mal) el.classList.add("mal"); }
   }
   await clic(b);
-  if(f.doble){ t.style.display="block"; t.style.background="#f3e9fa"; t.style.color="#7b3fa0"; t.textContent="La red tarda en responder y el vendedor vuelve a pulsar: el mismo contrato (misma idOperación) se envía dos veces."; await pausa(1400); await clic(b); }
-  t.style.display="block"; t.style.background="#e9f7ef"; t.style.color="#1f8a4c"; t.textContent=f.ok; b.disabled=true;
+  if(f.doble){ b.textContent="Enviando…"; await pausa(1100); await clic(b); }
+  t.style.display="block"; t.style.background="#e8f1fb"; t.style.color="#0b4f8a"; t.textContent=f.ok; b.disabled=true;
   await pausa(1300); m.classList.remove("on"); $("cursor").style.display="none";
 }
 const FORM_CONTRATO=(id,rep)=>({titulo:"Nuevo contrato de internet hogar",sistema:"CRM · Portal de ventas",color:"#0b6cbd",
@@ -265,15 +265,41 @@ const FORM_CONTRATO=(id,rep)=>({titulo:"Nuevo contrato de internet hogar",sistem
     {l:"Dirección de instalación",v:"Av. Los Próceres 1250, Dpto. 302 · San Juan de Lurigancho",ancho:1},
     {l:"Plan",v:"Hogar 600 Mbps · S/ 119 al mes"},{l:"Factibilidad técnica",v:"Con cobertura · CTO-SJL-047"},
     {tipo:"check",l:"Cliente acepta contrato y política de datos",ancho:1}],
-  boton:"Firmar contrato",nota:"Canal web · AWS → Ingesta en Azure",doble:rep,ok:rep?"Se enviaron 2 solicitudes con la misma idOperación: veamos qué hace el bus.":"Contrato firmado: el evento sale hacia Azure."});
+  boton:"Firmar contrato",nota:"Datos de demostración",doble:rep,ok:"Contrato recibido. Te contactaremos para agendar la instalación."});
 const FORM_INSTAL=(id,modo)=>({titulo:"Cierre de orden de instalación",sistema:"Field Service · App del técnico",color:"#d4760a",
   sub:"El técnico termina en el domicilio y cierra la orden; se publica InstalacionCompletada y el orquestador pide la activación al OSS.",
   campos:[{l:"Orden de trabajo",v:"OT-"+id.slice(5)},{l:"Técnico",v:"J. Huamán · Cuadrilla 12"},
     {l:"Puerto asignado (inventario)",v:"OLT-SJL-03 / PON 1/2/7 / puerto 14"},{l:"Serie de la ONT",v:"HWTC-9F31A2C7"},
     {l:"Potencia óptica en la ONT",v:modo==="rechaza"?"−31.4 dBm · fuera de rango":"−19.8 dBm",mal:modo==="rechaza"},{l:"Prueba de velocidad",v:modo==="rechaza"?"Sin sincronismo":"598 / 301 Mbps"},
     {tipo:"check",l:"Cliente firma conformidad de la instalación",ancho:1}],
-  boton:"Cerrar orden",nota:modo==="timeout"?"El OSS no responderá: veamos la resiliencia":"Field Service → Ingesta en Azure",
-  ok:modo==="rechaza"?"Orden cerrada: el OSS deberá validar la señal antes de activar.":"Orden cerrada: se solicita la activación al OSS."});
+  boton:"Cerrar orden",nota:"Datos de demostración",
+  ok:"Orden cerrada. Estamos activando el servicio; te avisaremos en unos minutos."});
+
+const FINAL={
+  feliz:id=>({color:"#1f8a4c",icono:"✓",titulo:"¡Tu internet ya está activo!",sistema:"Mensaje al cliente",
+    msg:"Hogar 600 Mbps quedó instalado y activado en Av. Los Próceres 1250. Tu primer recibo llegará en tu fecha de facturación.",
+    avisos:["✉ Cliente: correo de bienvenida","✉ Asesor y supervisor de ventas: activación confirmada"]}),
+  repetido:id=>({color:"#1f8a4c",icono:"✓",titulo:"Este contrato ya está registrado",sistema:"Mensaje al asesor y al cliente",
+    msg:"El contrato OP-"+id+" ya había sido ingresado: el segundo envío no creó otro pedido ni otro cobro. El servicio quedó activo con un solo cargo.",
+    avisos:["✉ Cliente: correo de bienvenida (una sola vez)","✉ Asesor y supervisor de ventas: activación confirmada","• El segundo envío se descartó automáticamente"]}),
+  rechaza:id=>({color:"#c0392b",icono:"!",titulo:"No pudimos activar tu servicio",sistema:"Mensaje al cliente",
+    msg:"Detectamos un problema de señal en la instalación. No se realizó ningún cobro y un técnico te llamará para reprogramar la visita.",
+    avisos:["✉ Mesa de ayuda: ticket INC-"+id.slice(5)+" · revisar la señal óptica y reprogramar","• El puerto reservado quedó libre para otro cliente"]}),
+  timeout:id=>({color:"#c98a00",icono:"⏱",titulo:"Tu activación está en proceso",sistema:"Mensaje al cliente",
+    msg:"La instalación quedó lista, pero la activación está demorando. No se realizará ningún cobro hasta confirmar que tu servicio funciona; te avisaremos apenas esté activo.",
+    avisos:["✉ Mesa de ayuda: ticket INC-"+id.slice(5)+" · el sistema de activación no responde","• Activación en espera y sin cobro hasta que el sistema responda"]})
+};
+async function ventanaFinal(f){
+  rapido=false; const m=$("modal"); $("m-barra").style.background=f.color; $("m-titulo").textContent=f.titulo; $("m-sist").textContent=f.sistema;
+  $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=""; $("m-saltar").style.display="none";
+  $("m-frm").innerHTML=`<div class="ancho" style="display:flex;gap:16px;align-items:flex-start"><div style="flex:none;width:54px;height:54px;border-radius:50%;background:${f.color};color:#fff;font-size:30px;font-weight:700;display:flex;align-items:center;justify-content:center">${f.icono}</div>
+    <div><p style="margin:2px 0 12px;font-size:1.08em">${f.msg}</p><div style="font-size:.8em;color:var(--suave);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">Avisos y acciones</div>
+    ${f.avisos.map(a=>`<div style="font-size:.92em;padding:2px 0">${a}</div>`).join("")}</div></div>`;
+  const b=$("m-btn"); b.textContent="Entendido"; b.style.background=f.color; b.disabled=false;
+  m.classList.add("on");
+  await new Promise(ok=>{ const fin=()=>{clearTimeout(tm); b.onclick=null; ok();}; const tm=setTimeout(fin,9000); b.onclick=fin; });
+  m.classList.remove("on"); $("m-saltar").style.display="";
+}
 
 $("correr").onclick = async () => {
   const e=ESC[sel]; limpiar(); $("correr").disabled=true; t0=new Date();
@@ -295,7 +321,8 @@ $("correr").onclick = async () => {
       if(e.fin.includes(estado)){ await sleep(2500); const t2=await api("GET","/api/traza/"+id); cola.push(...marcarRepetidos((t2.traza||[]).slice(vistos))); vistos=(t2.traza||[]).length; bombear();
         while(animando||cola.length) await sleep(300);
         const f=await api("GET","/api/estado/"+id); $("cargos").textContent=f.cargos; const bien=f.cargos===e.cargos;
-        $("veredicto").innerHTML=bien?`<span style="color:var(--ok)">✓ Cumple el escenario: ${ETQ[estado]} · ${f.cargos} cargo(s)</span>`:`<span style="color:var(--mal)">✗ No cumple: ${f.cargos} cargo(s)</span>`; break; }
+        $("veredicto").innerHTML=bien?`<span style="color:var(--ok)">✓ Cumple el escenario: ${ETQ[estado]} · ${f.cargos} cargo(s)</span>`:`<span style="color:var(--mal)">✗ No cumple: ${f.cargos} cargo(s)</span>`;
+        if(bien){ await sleep(1200); await ventanaFinal(FINAL[sel](id)); } break; }
       await sleep(1200);
     }
     if(!e.fin.includes(estado)) $("veredicto").innerHTML='<span style="color:var(--mal)">Tiempo agotado</span>';

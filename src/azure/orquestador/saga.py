@@ -20,6 +20,10 @@ def orquestador_alta(ctx, df=None, plazo_seg=120):
     def estado(e, motivo=""):
         return ctx.call_activity("guardar_estado", {"idServicio": ids, "estado": e.value, "motivo": motivo})
 
+    def avisar(destino, texto):
+        # destino: "mesa_ayuda" para fallas, "supervisor" para activaciones confirmadas
+        return ctx.call_activity("notificar", {"idServicio": ids, "tipo": destino, "destino": destino, "texto": texto})
+
     yield estado(Estado.CONTRATADO)
     try:
         r = yield ctx.call_activity_with_retry("reservar_puerto", retry, alta)
@@ -32,15 +36,14 @@ def orquestador_alta(ctx, df=None, plazo_seg=120):
         inst = ctx.wait_for_external_event("InstalacionCompletada")
         ganador = yield ctx.task_any([inst, timer])
         if ganador is timer:
-            aviso = "Instalación no confirmada en plazo: reprogramar o cancelar"
-            yield ctx.call_activity("notificar", {"idServicio": ids, "tipo": "alerta", "texto": aviso})
+            yield avisar("mesa_ayuda", "Instalación no confirmada en plazo: reprogramar la visita o cancelar el contrato.")
             return Estado.CONTRATADO.value
         timer.cancel()
         yield estado(Estado.EN_ACTIVACION)
 
         abierto = yield ctx.call_entity(cb, "esta_abierto", ctx.current_utc_datetime.isoformat())
         if abierto:
-            yield ctx.call_activity("notificar", {"idServicio": ids, "tipo": "alerta", "texto": "OSS no disponible (circuito abierto)"})
+            yield avisar("mesa_ayuda", "OSS no disponible (circuito abierto): activación en espera, sin cobro.")
             yield estado(Estado.PENDIENTE_CONFIRMACION, "circuito OSS abierto")
             return Estado.PENDIENTE_CONFIRMACION.value
         try:
@@ -48,7 +51,7 @@ def orquestador_alta(ctx, df=None, plazo_seg=120):
             ctx.signal_entity(cb, "exito")
         except Exception:
             ctx.signal_entity(cb, "falla", ctx.current_utc_datetime.isoformat())
-            yield ctx.call_activity("notificar", {"idServicio": ids, "tipo": "alerta", "texto": "OSS sin respuesta: no se cobra"})
+            yield avisar("mesa_ayuda", "OSS sin respuesta tras 3 intentos: activación pendiente de confirmar, sin cobro.")
             yield estado(Estado.PENDIENTE_CONFIRMACION, "OSS sin respuesta: no se cobra ni se compensa a ciegas")
             return Estado.PENDIENTE_CONFIRMACION.value
         if not r["ok"]:
@@ -58,7 +61,7 @@ def orquestador_alta(ctx, df=None, plazo_seg=120):
 
         yield ctx.call_activity_with_retry("registrar_cargo", retry, alta)
         yield estado(Estado.FACTURADO)
-        yield ctx.call_activity("notificar", {"idServicio": ids, "tipo": "cliente", "texto": "Tu servicio está activo"})
+        yield avisar("supervisor", "Activación confirmada por el OSS y un solo cargo registrado. El cliente recibe su bienvenida.")
         return Estado.FACTURADO.value
     except _Rechazo as e:
         yield estado(Estado.EN_COMPENSACION, str(e))
@@ -66,6 +69,7 @@ def orquestador_alta(ctx, df=None, plazo_seg=120):
             compensa = {"oss": "desactivar_oss", "puerto": "liberar_puerto"}[paso]
             yield ctx.call_activity_with_retry(compensa, retry, alta)
         yield estado(Estado.FALLIDO, str(e))
+        yield avisar("mesa_ayuda", f"Activación rechazada: {e}. Saga compensada (puerto liberado), sin cobro. Revisar y reprogramar.")
         return Estado.FALLIDO.value
 
 
