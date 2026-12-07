@@ -36,6 +36,7 @@
   .nodo.ok rect{stroke:var(--ok);fill:#e9f7ef} .nodo.mal rect{stroke:var(--mal);fill:#fdecea} .nodo.alerta rect{stroke:var(--alerta);fill:#fff7df} .nodo.rep rect{stroke:var(--rep);fill:#f3e9fa}
   .arista{fill:none;stroke:#b8c3d1;stroke-width:2} .arista.on{stroke:#7f93ad}
   .paq{filter:drop-shadow(0 0 4px rgba(0,0,0,.35))}
+  #a-oss_ing{stroke:none} #a-oss_ing.on{stroke:#7b3fa0;stroke-dasharray:6 4}
   .lane{font-size:13px;font-weight:700}
   .pasos{display:flex;gap:4px}
   .paso{flex:1;text-align:center;padding:6px 4px;border-radius:6px;background:#e4e9f0;color:#8a95a6;font-weight:600;font-size:.8em}
@@ -89,7 +90,7 @@
     <section class="card" style="flex:1;overflow:hidden">
       <h2>Escenarios que cierran el caso</h2>
       <div class="esc sel" data-esc="feliz"><span class="req">HU-201 · ESC-201-P01</span><b>1 · Activación confirmada</b><small>Instalación + OSS confirma → ACTIVO → FACTURADO con 1 cargo</small></div>
-      <div class="esc" data-esc="repetido"><span class="req">HU-202 · ESC-202-P01</span><b>2 · Confirmación repetida</b><small>Tras el cobro, el OSS confirma otra vez → se descarta, sigue 1 cargo</small></div>
+      <div class="esc" data-esc="repetido"><span class="req">HU-202 · ESC-202-P01</span><b>2 · Confirmación duplicada del OSS</b><small>Servicio ya activo y cobrado · el OSS reenvía la misma confirmación → se descarta, sigue 1 cargo</small></div>
       <div class="esc" data-esc="rechaza"><span class="req">HU-201 · ESC-201-N01</span><b>3 · OSS rechaza: puerto ocupado</b><small>Saga compensa: libera el puerto → FALLIDO, 0 cargos, tarea al coordinador</small></div>
       <div class="esc" data-esc="timeout"><span class="req">HU-201 · ESC-201-N02</span><b>4 · OSS no responde</b><small>Reintentos → circuito abierto → PENDIENTE, 0 cargos, alerta al backoffice (espera 1 min antes de otro)</small></div>
       <button id="correr">Ejecutar escenario</button>
@@ -153,7 +154,8 @@ const ARISTAS = {
   web_ing:"M136 238 L168 238", ing_sb:"M236 196 L236 128", sb_rx:"M304 86 L334 86", rx_orq:"M405 128 L405 196",
   orq_est:"M334 252 L318 252 L318 396 L304 396", orq_cb:"M405 280 L405 356", orq_act:"M476 238 L502 238",
   act_agw:"M630 238 L666 238", agw_inv:"M770 186 L784 186 L784 74 L798 74", agw_oss:"M770 210 L790 210 L790 166 L798 166",
-  agw_fac:"M770 258 L798 258", agw_ntf:"M770 290 L784 290 L784 350 L798 350"
+  agw_fac:"M770 258 L798 258", agw_ntf:"M770 290 L784 290 L784 350 L798 350",
+  oss_ing:"M798 166 L790 166 L790 444 L158 444 L158 264 L168 264"
 };
 const BADGE = {}, PATH = {};
 for (const [id,d] of Object.entries(ARISTAS)){ const p=document.createElementNS(NS,"path"); p.setAttribute("d",d); p.setAttribute("class","arista"); p.id="a-"+id; $("aristas").appendChild(p); PATH[id]=p; }
@@ -180,12 +182,13 @@ function marcar(id, clase, texto, color){
   g.classList.remove("on","ok","mal","alerta","rep"); if(clase) g.classList.add(clase);
   if(texto!==undefined){ BADGE[id].textContent=texto; BADGE[id].setAttribute("fill", color||"#18222f"); }
 }
+let VEL=1;
 function viajar(arista, color, reverso){
   return new Promise(res=>{
     const p=PATH[arista]; if(!p) return res(); p.classList.add("on");
     const L=p.getTotalLength(), c=document.createElementNS(NS,"circle");
     c.setAttribute("r",7); c.setAttribute("fill",color); c.setAttribute("class","paq"); $("paqs").appendChild(c);
-    const dur=Math.max(260, L*2.2), ini=performance.now();
+    const dur=Math.max(90, L*2.2/VEL), ini=performance.now();
     (function paso(t){ const k=Math.min(1,(t-ini)/dur); const pt=p.getPointAtLength((reverso?1-k:k)*L);
       c.setAttribute("cx",pt.x); c.setAttribute("cy",pt.y);
       if(k<1) requestAnimationFrame(paso); else { c.remove(); res(); } })(ini);
@@ -197,11 +200,14 @@ const NOMBRE={ingesta:"Ingesta",receptor:"Receptor",duplicado:"Receptor",orquest
 
 async function animar(ev){
   const r=ev.resultado||"ok", col=COLOR[r]||COLOR.ok;
-  if(ev.paso==="ingesta"){ marcar("web","on"); await ruta(["web_ing"],COLOR.ida); marcar("ing","on",ev.detalle.startsWith("Contrato")?"✓ contrato":ev.detalle.startsWith("Servicio")?"⟲ OSS confirma otra vez":"✓ instalación");
+  if(ev.paso==="ingesta"&&ev.detalle.startsWith("Servicio")){ marcar("oss","rep","⟲ reenvía la confirmación",COLOR.repetido);
+    await ruta(["oss_ing"],COLOR.repetido); marcar("ing","rep","⟲ 2.ª confirmación",COLOR.repetido); await ruta(["ing_sb"],COLOR.repetido); marcar("sb","on","✓ entregado"); }
+  else if(ev.paso==="ingesta"){ marcar("web","on"); await ruta(["web_ing"],COLOR.ida); marcar("ing","on",ev.detalle.startsWith("Contrato")?"✓ contrato":ev.detalle.startsWith("Servicio")?"⟲ OSS confirma otra vez":"✓ instalación");
     if(ev.repetido){ await ruta(["ing_sb"],COLOR.descartado); marcar("sb","mal","✗ duplicado (MessageId)",COLOR.mal); }
     else { await ruta(["ing_sb"],COLOR.ida); marcar("sb","on"); } }
   else if(ev.paso==="receptor"){ await ruta(["sb_rx"],COLOR.ida); marcar("rx","on","✓ recibido"); }
-  else if(ev.paso==="duplicado"){ await ruta(["sb_rx"],COLOR.descartado); marcar("rx","mal","✗ ya activo: se descarta",COLOR.mal); marcar("fac","ok","✓ 1 solo cargo",COLOR.ok); }
+  else if(ev.paso==="duplicado"){ await ruta(["sb_rx"],COLOR.descartado); marcar("rx","mal","✗ misma operación: se descarta",COLOR.mal);
+    marcar("orq","",""); marcar("act",""); marcar("est","ok","FACTURADO · sin cambio",COLOR.ok); marcar("fac","ok","✓ sigue 1 solo cargo",COLOR.ok); }
   else if(ev.paso==="orquestador"){ await ruta(["rx_orq"],COLOR.ida); marcar("orq","on",ev.detalle.startsWith("saga")?"▶ saga iniciada":"▶ instalación"); }
   else if(ev.paso==="estado"){ const e=ev.detalle.split(" ")[0]; await ruta(["orq_est"],COLOR.ida); marcar("est","on",ETQ[e]||e,"#0b6cbd"); pintarEstado(e);
     if(e==="PENDIENTE_CONFIRMACION"){ await ruta(["orq_cb"],COLOR.mal); marcar("cb","mal","⚡ abierto 60 s",COLOR.mal); } }
@@ -219,6 +225,8 @@ function pintarEstado(e){
   VISTOS.forEach(x=>{ if(x!==e) $("p-"+x).classList.add(x==="EN_COMPENSACION"?"malo":"hecho"); }); VISTOS.add(e);
   const p=$("p-"+e); if(p) p.classList.add(e==="FALLIDO"||e==="EN_COMPENSACION"?"malo":e==="PENDIENTE_CONFIRMACION"?"pend":"actual");
 }
+function separador(txt){ const li=document.createElement("li"); li.style.cssText="display:block;padding:5px 0;color:#7b3fa0;font-weight:700;border-bottom:1px solid #d9c6e6";
+  li.textContent=txt; const ul=$("linea"); ul.appendChild(li); while(ul.scrollHeight>ul.clientHeight && ul.children.length>1) ul.removeChild(ul.firstChild); }
 function linea(ev){
   const s=((new Date(ev.momento)-t0)/1000).toFixed(1)+"s", col=COLOR[ev.resultado]||COLOR.ok;
   if(ev.paso==="estado"){ const e=ev.detalle.split(" ")[0]; ev={...ev,detalle:(ETQ[e]||e)+(ev.detalle.length>e.length?" · "+ev.detalle.slice(e.length+1,e.length+40):"")}; }
@@ -279,9 +287,9 @@ const FINAL={
   feliz:id=>({color:"#1f8a4c",icono:"✓",titulo:"¡Tu internet ya está activo!",sistema:"Mensaje al cliente",
     msg:"Hogar 600 Mbps quedó instalado y activado en Av. Los Próceres 1250. Tu primer recibo llegará en tu fecha de facturación.",
     avisos:["✉ Cliente: correo de bienvenida","✉ Asesor y supervisor de ventas: activación confirmada"]}),
-  repetido:id=>({color:"#1f8a4c",icono:"✓",titulo:"¡Tu internet ya está activo!",sistema:"Mensaje al cliente",
-    msg:"Hogar 600 Mbps quedó activado. Verás un solo cargo en tu recibo.",
-    avisos:["✉ Cliente: correo de bienvenida (una sola vez)","✉ Asesor y supervisor de ventas: activación confirmada","• El OSS repitió la confirmación: se reconoció la misma operación y no se cobró de nuevo"]}),
+  repetido:id=>({color:"#1f8a4c",icono:"✓",titulo:"Confirmación duplicada descartada",sistema:"Resultado de la prueba",
+    msg:"La segunda confirmación del OSS se reconoció como la misma operación: no hubo otra activación ni otro cobro y el servicio sigue FACTURADO con 1 cargo. El cliente no nota nada en su recibo.",
+    avisos:["• Sin avisos nuevos: no queda nada que conciliar entre CRM, OSS y facturación","• Antes (AS IS): este reenvío generaba un cargo duplicado o una conciliación manual"]}),
   rechaza:id=>({color:"#c0392b",icono:"!",titulo:"No pudimos activar tu servicio",sistema:"Mensaje al cliente",
     msg:"El puerto asignado en tu zona resultó ocupado. No se realizó ningún cobro y te llamaremos para reprogramar la conexión con un nuevo puerto.",
     avisos:["✉ Coordinador de instalaciones: tarea TAR-"+id.slice(5)+" · reasignar puerto y reprogramar","• Se liberó la reserva del puerto y el servicio quedó FALLIDO, sin cargo"]}),
@@ -289,13 +297,25 @@ const FINAL={
     msg:"La instalación quedó lista, pero la activación está demorando. No se realizará ningún cobro hasta confirmar que tu servicio funciona; te avisaremos apenas esté activo.",
     avisos:["✉ Backoffice: caso BO-"+id.slice(5)+" · el OSS no responde, revisar con el NOC","• Activación en espera y sin cobro hasta que el OSS confirme"]})
 };
-async function aviso(txt){
-  const m=$("modal"); $("m-barra").style.background="#7b3fa0"; $("m-titulo").textContent="Respuesta repetida del OSS"; $("m-sist").textContent="Evento de sistema";
-  $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=""; $("m-saltar").style.display="none";
-  $("m-frm").innerHTML=`<div class="ancho" style="font-size:1.05em">⟲ ${txt}</div>`; const b=$("m-btn"); b.textContent="Ver qué pasa"; b.style.background="#7b3fa0"; b.disabled=false;
-  m.classList.add("on"); await new Promise(ok=>{ const fin=()=>{clearTimeout(tm); b.onclick=null; ok();}; const tm=setTimeout(fin,3500); b.onclick=fin; });
+async function ventana(c){
+  const m=$("modal"); $("m-barra").style.background=c.color; $("m-titulo").textContent=c.titulo; $("m-sist").textContent=c.sistema;
+  $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=c.nota||""; $("m-saltar").style.display="none";
+  $("m-frm").innerHTML=`<div class="ancho">${c.html}</div>`; const b=$("m-btn"); b.textContent=c.boton; b.style.background=c.color; b.disabled=false;
+  m.classList.add("on"); await new Promise(ok=>{ b.onclick=()=>{ b.onclick=null; ok(); }; });
   m.classList.remove("on"); $("m-saltar").style.display="";
 }
+const fila=(k,v)=>`<div style="display:grid;grid-template-columns:150px 1fr;gap:8px;padding:5px 0;border-bottom:1px dashed #e3e8ef"><b style="color:var(--suave);font-size:.88em">${k}</b><span>${v}</span></div>`;
+const PRE_REP=id=>({color:"#7b3fa0",titulo:"Escenario 2 · Confirmación duplicada del OSS",sistema:"HU-202 · ESC-202-P01",boton:"1 · Preparar la precondición",
+  nota:"Paso 1 de 2",
+  html:`<p style="margin:0 0 10px">El anexo del caso describe que la confirmación del OSS a veces <b>llega duplicada</b>: hubo <b>una sola visita y una sola activación</b>, pero la integración reenvía el mismo mensaje «ServicioActivado». Hoy eso produce un segundo cobro o una conciliación manual.</p>`
+   +fila("Precondición","Un servicio ya activo y cobrado. Lo preparamos en rápido y sin formularios: no es lo que se evalúa.")
+   +fila("Prueba","El OSS reenvía la confirmación de la misma operación (ACT-"+id+").")
+   +fila("Esperado","No se repite la activación ni el cobro; el estado no cambia; sigue 1 cargo.")});
+const PRUEBA_REP=(id,c)=>({color:"#7b3fa0",titulo:"Prueba · el OSS reenvía la misma confirmación",sistema:"Evento de sistema, sin intervención humana",boton:"2 · Enviar la confirmación repetida",
+  nota:"Paso 2 de 2",
+  html:fila("Situación actual","Servicio "+id+" en <b>FACTURADO</b> con <b>"+c+" cargo</b>. El técnico ya se fue; no habrá otra visita.")
+   +fila("Qué ocurre","El OSS no recibió el acuse y vuelve a publicar «ServicioActivado · ACT-"+id+"».")
+   +fila("Cómo lo cubrimos","1) El receptor consulta el <b>estado único</b> antes de actuar: si la operación ya está activa, descarta el mensaje (consumidor idempotente).<br>2) Respaldo: Facturación registra el cargo con <b>Idempotency-Key</b>, así que un segundo intento tampoco cobraría.")});
 async function ventanaFinal(f){
   rapido=false; const m=$("modal"); $("m-barra").style.background=f.color; $("m-titulo").textContent=f.titulo; $("m-sist").textContent=f.sistema;
   $("m-sub").textContent=""; $("m-toast").style.display="none"; $("m-nota").textContent=""; $("m-saltar").style.display="none";
@@ -318,7 +338,8 @@ $("correr").onclick = async () => {
   let reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
   try{
     clearInterval(reloj);
-    await formulario(FORM_CONTRATO(id,false));
+    if(e.reconfirma){ await ventana(PRE_REP(id)); VEL=4; separador("Precondición · alta activa y cobrada (en rápido)"); }
+    else await formulario(FORM_CONTRATO(id,false));
     t0=new Date(); reloj=setInterval(()=>$("reloj").textContent=((new Date()-t0)/1000).toFixed(0)+" s",500);
     await api("POST","/api/contratos",alta);
     let instalado=false, reconfirmado=false, estado=null, fin=Date.now()+240000;
@@ -327,9 +348,11 @@ $("correr").onclick = async () => {
       const [tr,st]=await Promise.all([api("GET","/api/traza/"+id),api("GET","/api/estado/"+id)]);
       const nuevos=marcarRepetidos((tr.traza||[]).slice(vistos)); vistos+=nuevos.length; cola.push(...nuevos); bombear();
       estado=st.estado&&st.estado.estado; if(st.cargos!=null) $("cargos").textContent=st.cargos;
-      if(estado==="CONTRATADO"&&!instalado){ instalado=true; await sleep(1500); while(animando||cola.length) await sleep(300); await formulario(FORM_INSTAL(id,e.modo)); await api("POST","/api/instalaciones",{idServicio:id,idOperacion:"INST-"+id}); }
+      if(estado==="CONTRATADO"&&!instalado){ instalado=true; await sleep(1500); while(animando||cola.length) await sleep(300); if(!e.reconfirma) await formulario(FORM_INSTAL(id,e.modo)); await api("POST","/api/instalaciones",{idServicio:id,idOperacion:"INST-"+id}); }
       if(e.fin.includes(estado)&&e.reconfirma&&!reconfirmado){ reconfirmado=true; while(animando||cola.length) await sleep(300);
-        await aviso("El OSS vuelve a enviar «ServicioActivado» para la misma operación (respuesta duplicada).");
+        VEL=1; await ventana(PRUEBA_REP(id,st.cargos)); separador("Prueba · el OSS reenvía la confirmación");
+        for(const k in NODOS) marcar(k,"",""); document.querySelectorAll(".arista").forEach(x=>x.classList.remove("on"));
+        marcar("est","ok","FACTURADO",COLOR.ok); marcar("fac","ok","✓ 1 cargo registrado",COLOR.ok);
         await api("POST","/api/confirmaciones",{idServicio:id,idOperacion:"ACT-"+id});
         for(let k=0;k<20;k++){ const tr=await api("GET","/api/traza/"+id); if((tr.traza||[]).some(x=>x.paso==="duplicado")) break; await sleep(1500); } }
       if(e.fin.includes(estado)){ await sleep(2500); const t2=await api("GET","/api/traza/"+id); cola.push(...marcarRepetidos((t2.traza||[]).slice(vistos))); vistos=(t2.traza||[]).length; bombear();
@@ -349,7 +372,7 @@ $("correr").onclick = async () => {
     if(!TERMINALES.includes(estado)) $("veredicto").innerHTML='<span style="color:var(--mal)">Tiempo agotado</span>';
     if(sel==="timeout"&&estado==="PENDIENTE_CONFIRMACION") cbHasta=Date.now()+60000;
   }catch(err){ $("veredicto").textContent="Error: "+err; }
-  clearInterval(reloj); $("correr").disabled=false; salud();
+  VEL=1; clearInterval(reloj); $("correr").disabled=false; salud();
 };
 
 async function salud(){
